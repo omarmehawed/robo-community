@@ -9,6 +9,7 @@ import {
 import { formatDate, formatNumber } from "./format";
 import arMessages from "./messages/ar.json";
 import enMessages from "./messages/en.json";
+import { buildLocalizedPath, extractLocaleFromPathname, stripLocalePrefix } from "./routing";
 
 export type Messages = typeof enMessages;
 
@@ -22,11 +23,14 @@ export function getMessages(locale: Locale = DEFAULT_LOCALE): Messages {
 }
 
 export {
+  buildLocalizedPath,
   DEFAULT_LOCALE,
+  extractLocaleFromPathname,
   formatDate,
   formatNumber,
   getTextDirection,
   isSupportedLocale,
+  stripLocalePrefix,
   SUPPORTED_LOCALES,
   type Locale,
   type TextDirection,

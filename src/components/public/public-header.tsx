@@ -1,0 +1,184 @@
+"use client";
+
+import { Menu } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Container } from "@/components/layouts";
+import { BrandWordmark } from "@/components/shared";
+import {
+  Button,
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+  Separator,
+} from "@/components/ui";
+import { type PublicCopy } from "@/content/public";
+import { type Locale } from "@/i18n";
+import { cn } from "@/lib/utilities";
+import { LanguageSwitcher } from "./language-switcher";
+
+export interface PublicHeaderProps {
+  locale: Locale;
+  copy: PublicCopy;
+}
+
+export function PublicHeader({ locale, copy }: PublicHeaderProps) {
+  const pathname = usePathname() ?? `/${locale}`;
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const primaryItems = [
+    { href: `/${locale}`, label: copy.nav.home, exact: true },
+    { href: `/${locale}/about`, label: copy.nav.about },
+    { href: `/${locale}/committees`, label: copy.nav.committees },
+    { href: `/${locale}/activities`, label: copy.nav.activities },
+    { href: `/${locale}/events`, label: copy.nav.events },
+    { href: `/${locale}/competitions`, label: copy.nav.competitions },
+    { href: `/${locale}/achievements`, label: copy.nav.achievements },
+    { href: `/${locale}/leadership`, label: copy.nav.leadership },
+  ];
+
+  const secondaryItems = [
+    { href: `/${locale}/partners`, label: copy.nav.partners },
+    { href: `/${locale}/projects`, label: copy.nav.projects },
+    { href: `/${locale}/learning`, label: copy.nav.learning },
+    { href: `/${locale}/contact`, label: copy.nav.contact },
+  ];
+
+  const isActive = (href: string, exact?: boolean) => {
+    if (exact) return pathname === href;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  return (
+    <header className="border-border-subtle bg-surface/95 sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
+      <a
+        href="#main-content"
+        className="focus:bg-primary focus:text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-[var(--z-toast)] focus:rounded-md focus:px-3 focus:py-2 focus:text-xs focus:font-medium"
+      >
+        {copy.nav.skipToContent}
+      </a>
+
+      <Container size="dashboard" className="flex h-16 items-center justify-between gap-3">
+        {/* Brand */}
+        <Link
+          href={`/${locale}`}
+          aria-label={copy.brand.homeAriaLabel}
+          className="inline-flex shrink-0 items-center rounded-sm py-1"
+        >
+          <BrandWordmark showPlatformLabel />
+        </Link>
+
+        {/* Desktop Primary Navigation (8 core destinations) */}
+        <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
+          {primaryItems.map((item) => {
+            const active = isActive(item.href, item.exact);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                  active
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-foreground-secondary hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Desktop Actions (Language Switcher + Join CTA; no Login link in Phase 3) */}
+        <div className="hidden items-center gap-2 xl:flex">
+          <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
+          <Button asChild size="sm" variant="primary">
+            <Link href={`/${locale}/join`}>{copy.nav.join}</Link>
+          </Button>
+        </div>
+
+        {/* Mobile / Tablet Controls */}
+        <div className="flex items-center gap-2 xl:hidden">
+          <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} compact />
+          <Drawer open={mobileOpen} onOpenChange={setMobileOpen}>
+            <DrawerTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={copy.nav.openMenu}
+                data-testid="mobile-menu-toggle"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </Button>
+            </DrawerTrigger>
+            <DrawerContent side="end" closeLabel={copy.nav.closeMenu}>
+              <DrawerHeader>
+                <DrawerTitle>
+                  <BrandWordmark showPlatformLabel />
+                </DrawerTitle>
+                <DrawerDescription>{copy.brand.tagline}</DrawerDescription>
+              </DrawerHeader>
+
+              <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
+                {primaryItems.map((item) => {
+                  const active = isActive(item.href, item.exact);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-secondary text-secondary-foreground"
+                          : "text-foreground-secondary hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+
+                <Separator className="my-3" />
+
+                {secondaryItems.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-secondary text-secondary-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+
+                <div className="mt-4 flex flex-col gap-2">
+                  <Button asChild variant="primary" fullWidth>
+                    <Link href={`/${locale}/join`} onClick={() => setMobileOpen(false)}>
+                      {copy.nav.join}
+                    </Link>
+                  </Button>
+                </div>
+              </nav>
+            </DrawerContent>
+          </Drawer>
+        </div>
+      </Container>
+    </header>
+  );
+}
