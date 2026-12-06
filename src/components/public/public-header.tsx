@@ -107,8 +107,11 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
         </nav>
 
         {/* Desktop Actions */}
-        <div className="hidden items-center gap-2.5 xl:flex">
+        <div className="hidden items-center gap-2 xl:flex">
           <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/${locale}/login`}>{copy.nav.login}</Link>
+          </Button>
           <Button asChild size="sm" variant="primary">
             <Link href={`/${locale}/join`}>{copy.nav.join}</Link>
           </Button>
@@ -193,6 +196,11 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                 })}
 
                 <div className="mt-4 flex flex-col gap-2">
+                  <Button asChild variant="outline" fullWidth>
+                    <Link href={`/${locale}/login`} onClick={() => setMobileOpen(false)}>
+                      {copy.nav.login}
+                    </Link>
+                  </Button>
                   <Button asChild variant="primary" fullWidth>
                     <Link href={`/${locale}/join`} onClick={() => setMobileOpen(false)}>
                       {copy.nav.join}

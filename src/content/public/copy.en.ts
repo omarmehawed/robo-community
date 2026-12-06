@@ -20,6 +20,7 @@ export const publicCopyEn = {
     achievements: "Achievements",
     leadership: "Leadership",
     partners: "Partners",
+    login: "Login",
     join: "Join ROBO",
     contact: "Contact",
     projects: "Projects",

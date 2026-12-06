@@ -34,6 +34,36 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
     expect(body.authenticated).toBe(false);
   });
 
+  test("public header Login button navigates to standalone Login page without public header/footer", async ({
+    page,
+  }) => {
+    await page.goto("/en");
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: "Login", exact: true })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Join ROBO", exact: true })).toBeVisible();
+    await header.getByRole("link", { name: "Login", exact: true }).click();
+    await expect(page).toHaveURL(/\/en\/login$/);
+
+    // Standalone (auth) layout must render ZERO public header and ZERO public footer
+    await expect(page.locator("header")).toHaveCount(0);
+    await expect(page.locator("footer")).toHaveCount(0);
+    await expect(page.locator('img[src*="robo-logo.jpg"]')).toBeVisible();
+    await expect(page.locator('img[src*="robo-hero-robot.jpg"]')).toBeVisible();
+
+    // Check companion auth routes also exclude public header & footer
+    for (const authPath of ["/en/activate", "/en/forgot-password", "/en/reset-password"]) {
+      await page.goto(authPath);
+      await expect(page.locator("header")).toHaveCount(0);
+      await expect(page.locator("footer")).toHaveCount(0);
+    }
+
+    // Arabic public header shows تسجيل الدخول beside انضم إلى ROBO
+    await page.goto("/ar");
+    const arHeader = page.locator("header");
+    await expect(arHeader.getByRole("link", { name: "تسجيل الدخول", exact: true })).toBeVisible();
+    await expect(arHeader.getByRole("link", { name: "انضم إلى ROBO", exact: true })).toBeVisible();
+  });
+
   test("EN & AR login pages render cleanly with password toggle and no public signup", async ({
     page,
   }) => {
