@@ -41,12 +41,45 @@ export const publicCopyEn = {
         "ROBO is a student-led technology community where engineering, robotics, software, and innovation come together through practical learning, collaboration, and real-world challenges.",
       primaryCta: "Explore ROBO",
       secondaryCta: "Explore Our Committees",
+      visualAlt: "ROBO autonomous robotics and engineering platform illustration",
+      visualBadge: "Robotics · Hardware · Software",
     },
     intro: {
       overline: "WHO WE ARE",
       title: "Engineering Through Practical Building",
       body: "ROBO brings together university students passionate about robotics, electronics, embedded systems, and software development. Through structured technical committees and hands-on community activities, members turn classroom theory into working engineering systems.",
       cta: "Discover Our Story",
+      visualAlt:
+        "ROBO engineering workbench with autonomous rover chassis, circuit board, and sensors",
+    },
+    atAGlance: {
+      overline: "ROBO AT A GLANCE",
+      title: "Structured for Practical Engineering",
+      description:
+        "Verified structural pillars of the ROBO student community — built for real hands-on engineering.",
+      items: [
+        {
+          value: "07",
+          label: "Specialized Committees",
+          detail:
+            "3 technical engineering committees and 4 operations, media, and logistics teams.",
+        },
+        {
+          value: "06",
+          label: "Core Technical Domains",
+          detail: "Robotics, Engineering, Software, Hardware, Embedded Systems, and Innovation.",
+        },
+        {
+          value: "EN / AR",
+          label: "Bilingual Community",
+          detail: "Full English and Arabic support across our public platform and documentation.",
+        },
+        {
+          value: "100%",
+          label: "Student-Led Practice",
+          detail: "Peer-driven workshops, prototyping labs, technical sessions, and competitions.",
+        },
+      ],
     },
     focus: {
       title: "Community Focus Areas",
@@ -174,10 +207,12 @@ export const publicCopyEn = {
       emptyDescription: "Approved public partner profiles will be displayed here once confirmed.",
     },
     finalCta: {
-      title: "Be Part of What We Build.",
+      overline: "JOIN THE COMMUNITY",
+      title: "Ready to Build Something Amazing?",
       description:
-        "Discover the ROBO community, explore its technical committees, and stay informed about upcoming opportunities.",
+        "Discover the ROBO community, explore its seven specialized committees, and stay informed about upcoming opportunities to build and compete together.",
       cta: "Join ROBO",
+      secondaryCta: "Contact Us",
     },
   },
   about: {
@@ -257,8 +292,34 @@ export const publicCopyEn = {
         description: "Treating every build and challenge as an opportunity to improve.",
       },
     ],
+    differentTitle: "What Makes ROBO Different",
+    differentDescription:
+      "How ROBO bridges the gap between university coursework and real-world engineering teams.",
+    differentItems: [
+      {
+        title: "Hands-On First",
+        description:
+          "Every concept is reinforced by wiring circuits, writing firmware, debugging code, and assembling real hardware.",
+      },
+      {
+        title: "Cross-Disciplinary Structure",
+        description:
+          "Hardware, embedded, and software builders collaborate directly with media, operations, HR, and public relations teams.",
+      },
+      {
+        title: "Peer-Led Mentorship",
+        description:
+          "Experienced student engineers guide newer members through structured technical sessions and workshops.",
+      },
+      {
+        title: "Competition-Driven Rigor",
+        description:
+          "Preparing for technical challenges teaches reliability, documentation, teamwork, and delivery under real constraints.",
+      },
+    ],
     ctaCommittees: "Explore Committees",
     ctaActivities: "Explore Activities",
+    ctaJoin: "Join ROBO",
   },
   committees: {
     overline: "ORGANIZATIONAL STRUCTURE",
@@ -277,8 +338,14 @@ export const publicCopyEn = {
       "Approved Committee Head and Vice Head assignments will be displayed here once published.",
     relatedActivitiesTitle: "Related Public Activities",
     relatedActivitiesEmpty: "No published public events are currently linked to this committee.",
-    allCommitteesCta: "All Committees",
+    allCommitteesCta: "Back to Committees",
     exploreActivitiesCta: "Explore Other Activities",
+    joinCta: "Join ROBO",
+    howSupportsTitle: "How This Committee Supports ROBO",
+    howSupportsTechnical:
+      "As one of ROBO's three core technical committees, this team drives hands-on engineering capability, technical training, and collaborative prototyping across the community.",
+    howSupportsOperations:
+      "As one of ROBO's four operational and communications committees, this team enables events, partnerships, member experience, and public storytelling so technical initiatives thrive.",
     headLabel: "Committee Head",
     viceHeadLabel: "Committee Vice Head",
   },
@@ -578,7 +645,8 @@ export const publicCopyEn = {
     description:
       "ROBO's future Projects experience will bring technical ideas, collaboration, and innovation together in one place.",
     note: "Projects Management is planned for a future phase and is not active yet.",
-    cta: "Explore ROBO",
+    cta: "Return Home",
+    secondaryCta: "Explore Committees",
   },
   learning: {
     overline: "FUTURE MODULE",
@@ -586,7 +654,8 @@ export const publicCopyEn = {
     description:
       "Explore the future of ROBO's learning experience, designed to support technical growth and practical knowledge.",
     note: "The Learning Management System (LMS) is planned for a future phase and is not active yet.",
-    cta: "Explore Activities",
+    cta: "Return Home",
+    secondaryCta: "Explore Committees",
   },
   notFound: {
     code: "404",
@@ -610,6 +679,12 @@ export type PublicCopy = {
   home: {
     hero: { [K in keyof typeof publicCopyEn.home.hero]: string };
     intro: { [K in keyof typeof publicCopyEn.home.intro]: string };
+    atAGlance: {
+      overline: string;
+      title: string;
+      description: string;
+      items: readonly { value: string; label: string; detail: string }[];
+    };
     focus: {
       title: string;
       description: string;
@@ -647,8 +722,12 @@ export type PublicCopy = {
     howWeWorkSteps: readonly { title: string; description: string }[];
     valuesTitle: string;
     values: readonly { title: string; description: string }[];
+    differentTitle: string;
+    differentDescription: string;
+    differentItems: readonly { title: string; description: string }[];
     ctaCommittees: string;
     ctaActivities: string;
+    ctaJoin: string;
   };
   committees: { [K in keyof typeof publicCopyEn.committees]: string };
   activities: {

@@ -1,7 +1,7 @@
 import { ExternalLink } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/layouts";
-import { BrandWordmark } from "@/components/shared";
 import { getContactChannels, type PublicCopy } from "@/content/public";
 import { type Locale } from "@/i18n";
 import { LanguageSwitcher } from "./language-switcher";
@@ -14,10 +14,9 @@ export interface PublicFooterProps {
 
 /**
  * Official ROBO Footer:
- * - Deep Navy (#09264A) primary background
- * - White (#FFFFFF) primary text
- * - ROBO Cyan (#08BFE5) section labels, links, and interactive accents (6.91:1 on Deep Navy)
- * - Secondary Navy (#173B5D) structural subdivisions
+ * - Deep Navy (#09264A) primary background with subtle circuit grid
+ * - Official ROBO logo cleanly framed in a crisp white brand badge
+ * - White (#FFFFFF) primary text & ROBO Cyan (#08BFE5) section labels/accents
  */
 export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps) {
   const channels = getContactChannels();
@@ -35,10 +34,10 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
 
   const communityLinks = [
     { href: `/${locale}/join`, label: copy.nav.join },
+    { href: `/${locale}/contact`, label: copy.nav.contact },
     { href: `/${locale}/partners`, label: copy.nav.partners },
     { href: `/${locale}/projects`, label: copy.nav.projects },
     { href: `/${locale}/learning`, label: copy.nav.learning },
-    { href: `/${locale}/contact`, label: copy.nav.contact },
   ];
 
   const legalLinks = [
@@ -47,19 +46,35 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
   ];
 
   return (
-    <footer className="border-brand-accent bg-brand-primary text-text-inverse mt-16 border-t-2">
-      <Container size="dashboard" className="py-12">
+    <footer className="border-brand-accent bg-brand-primary text-text-inverse relative mt-auto overflow-hidden border-t-2">
+      <div
+        aria-hidden="true"
+        className="bg-robo-grid-dark pointer-events-none absolute inset-0 opacity-60"
+      />
+      <Container size="dashboard" className="relative py-14">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
-          <div className="flex flex-col gap-3">
-            <Link href={`/${locale}`} aria-label={copy.brand.homeAriaLabel} className="w-fit">
-              <BrandWordmark showPlatformLabel inverse />
+          <div className="flex flex-col gap-4">
+            <Link
+              href={`/${locale}`}
+              aria-label={copy.brand.homeAriaLabel}
+              className="shadow-subtle inline-flex w-fit items-center gap-2.5 rounded-lg bg-white px-3 py-1.5"
+            >
+              <span className="relative flex h-9 w-24 items-center overflow-hidden">
+                <Image
+                  src="/images/brand/robo-logo.jpg"
+                  alt="ROBO"
+                  width={96}
+                  height={36}
+                  className="h-20 w-24 object-cover object-center"
+                />
+              </span>
             </Link>
             <p className="type-body-sm text-text-inverse/80">{copy.brand.footerDescription}</p>
             <p className="type-caption text-brand-accent font-semibold">{copy.brand.tagline}</p>
           </div>
 
-          {/* Main Navigation */}
+          {/* Explore */}
           <div className="flex flex-col gap-3">
             <h2 className="type-overline text-brand-accent">{copy.nav.mainGroup}</h2>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -76,7 +91,7 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
             </ul>
           </div>
 
-          {/* Community Links */}
+          {/* Get Involved */}
           <div className="flex flex-col gap-3">
             <h2 className="type-overline text-brand-accent">{copy.nav.communityGroup}</h2>
             <ul className="flex flex-col gap-2 text-sm">

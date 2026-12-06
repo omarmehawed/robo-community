@@ -3,7 +3,8 @@ import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container, Grid, Stack } from "@/components/layouts";
-import { EmptyState, PageHeader } from "@/components/shared";
+import { PublicPageHero } from "@/components/public";
+import { EmptyState } from "@/components/shared";
 import {
   Badge,
   Button,
@@ -64,74 +65,78 @@ export default async function CompetitionsPage({ params, searchParams }: Competi
   ];
 
   return (
-    <Container size="dashboard" className="py-10">
-      <Stack gap="large">
-        <PageHeader
-          overline={copy.competitions.overline}
-          title={copy.competitions.title}
-          description={copy.competitions.description}
-        />
+    <div className="flex flex-col">
+      <PublicPageHero
+        overline={copy.competitions.overline}
+        title={copy.competitions.title}
+        description={copy.competitions.description}
+      />
 
-        {allPublished.length > 0 ? (
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label={copy.competitions.title}
-          >
-            {filterOptions.map((opt) => (
-              <Button
-                key={opt.id}
-                asChild
-                size="sm"
-                variant={activeFilter === opt.id ? "primary" : "outline"}
+      <section className="bg-surface-secondary py-14 sm:py-16">
+        <Container size="dashboard">
+          <Stack gap="large">
+            {allPublished.length > 0 ? (
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label={copy.competitions.title}
               >
-                <Link
-                  href={
-                    opt.id === "all"
-                      ? `/${locale}/competitions`
-                      : `/${locale}/competitions?filter=${opt.id}`
-                  }
-                >
-                  {opt.label}
-                </Link>
-              </Button>
-            ))}
-          </div>
-        ) : null}
-
-        {competitions.length === 0 ? (
-          <EmptyState
-            icon={<Trophy className="h-5 w-5" />}
-            title={copy.competitions.emptyTitle}
-            description={copy.competitions.emptyDescription}
-          />
-        ) : (
-          <Grid cols={3} gap="medium">
-            {competitions.map((comp) => (
-              <Card key={comp.slug} className="flex h-full flex-col">
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="neutral">{comp.category[locale]}</Badge>
-                    <Badge variant="info">{copy.competitions.statuses[comp.status]}</Badge>
-                  </div>
-                  <CardTitle className="mt-2">{comp.name[locale]}</CardTitle>
-                  <p className="type-mono text-muted-foreground text-xs">{comp.season}</p>
-                </CardHeader>
-                <CardContent className="flex-1">
-                  <p className="type-body-sm text-muted-foreground">{comp.summary[locale]}</p>
-                </CardContent>
-                <CardFooter className="justify-start">
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/${locale}/competitions/${comp.slug}`}>
-                      {copy.competitions.viewDetails}
+                {filterOptions.map((opt) => (
+                  <Button
+                    key={opt.id}
+                    asChild
+                    size="sm"
+                    variant={activeFilter === opt.id ? "primary" : "outline"}
+                  >
+                    <Link
+                      href={
+                        opt.id === "all"
+                          ? `/${locale}/competitions`
+                          : `/${locale}/competitions?filter=${opt.id}`
+                      }
+                    >
+                      {opt.label}
                     </Link>
                   </Button>
-                </CardFooter>
-              </Card>
-            ))}
-          </Grid>
-        )}
-      </Stack>
-    </Container>
+                ))}
+              </div>
+            ) : null}
+
+            {competitions.length === 0 ? (
+              <EmptyState
+                icon={<Trophy className="h-5 w-5" />}
+                title={copy.competitions.emptyTitle}
+                description={copy.competitions.emptyDescription}
+              />
+            ) : (
+              <Grid cols={3} gap="medium">
+                {competitions.map((comp) => (
+                  <Card key={comp.slug} className="flex h-full flex-col">
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="neutral">{comp.category[locale]}</Badge>
+                        <Badge variant="accent">{copy.competitions.statuses[comp.status]}</Badge>
+                      </div>
+                      <CardTitle className="mt-2">{comp.name[locale]}</CardTitle>
+                      <p className="type-mono text-muted-foreground text-xs">{comp.season}</p>
+                    </CardHeader>
+                    <CardContent className="flex-1">
+                      <p className="type-body-sm text-muted-foreground">{comp.summary[locale]}</p>
+                    </CardContent>
+                    <CardFooter className="border-border/60 mt-2 justify-start border-t pt-4">
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/${locale}/competitions/${comp.slug}`}>
+                          {copy.competitions.viewDetails}
+                        </Link>
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                ))}
+              </Grid>
+            )}
+          </Stack>
+        </Container>
+      </section>
+    </div>
   );
 }

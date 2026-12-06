@@ -1,20 +1,11 @@
-import { CheckCircle2, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, Layers, Users } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Container, Grid, Stack } from "@/components/layouts";
-import { JsonLd } from "@/components/public";
-import { EmptyState, PageHeader, SectionHeader } from "@/components/shared";
-import {
-  Avatar,
-  Badge,
-  Breadcrumbs,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui";
+import { Container, Grid } from "@/components/layouts";
+import { JsonLd, PublicPageHero } from "@/components/public";
+import { EmptyState, SectionHeader } from "@/components/shared";
+import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import {
   COMMITTEES,
   getCommitteeBySlug,
@@ -68,6 +59,10 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
     (event) => event.committeeSlug === committee.slug,
   );
   const baseUrl = getBaseUrl().replace(/\/$/, "");
+  const supportBody =
+    committee.category === "technical"
+      ? copy.committees.howSupportsTechnical
+      : copy.committees.howSupportsOperations;
 
   const breadcrumbSchema = {
     "@context": "https://schema.org",
@@ -90,138 +85,178 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
   };
 
   return (
-    <Container size="dashboard" className="py-10">
+    <div className="flex flex-col">
       <JsonLd data={breadcrumbSchema} />
-      <Stack gap="large">
-        <Breadcrumbs
-          items={[
-            { label: copy.nav.home, href: `/${locale}` },
-            { label: copy.nav.committees, href: `/${locale}/committees` },
-            { label: committee.name[locale] },
-          ]}
-        />
 
-        <PageHeader
-          overline={committee.abbreviation}
-          title={committee.name[locale]}
-          description={committee.shortDescription[locale]}
-        />
+      <PublicPageHero
+        breadcrumbs={[
+          { label: copy.nav.home, href: `/${locale}` },
+          { label: copy.nav.committees, href: `/${locale}/committees` },
+          { label: committee.name[locale] },
+        ]}
+        overline={committee.abbreviation}
+        title={committee.name[locale]}
+        description={committee.shortDescription[locale]}
+        actions={
+          <>
+            <Button
+              asChild
+              variant="primary"
+              trailingIcon={<ArrowRight className="h-4 w-4 rtl:rotate-180" />}
+            >
+              <Link href={`/${locale}/join`}>{copy.committees.joinCta}</Link>
+            </Button>
+            <Link
+              href={`/${locale}/committees`}
+              className="border-brand-accent/50 bg-brand-secondary/80 text-text-inverse hover:border-brand-accent hover:bg-brand-secondary inline-flex h-10 items-center justify-center rounded-md border px-4 text-sm font-medium transition-colors"
+            >
+              {copy.committees.allCommitteesCta}
+            </Link>
+          </>
+        }
+      />
 
-        <p className="type-body-lg text-foreground-secondary max-w-3xl">
-          {committee.introduction[locale]}
-        </p>
+      {/* Committee Introduction & Core Responsibilities */}
+      <section className="bg-background py-14 sm:py-16">
+        <Container size="dashboard" className="flex flex-col gap-10">
+          <p className="type-body-lg text-brand-secondary max-w-3xl">
+            {committee.introduction[locale]}
+          </p>
 
-        <Grid cols={2} gap="medium">
-          <Card>
-            <CardHeader>
-              <CardTitle>{copy.committees.responsibilitiesLabel}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="flex flex-col gap-3">
-                {committee.responsibilities[locale].map((resp) => (
-                  <li
-                    key={resp}
-                    className="text-foreground-secondary flex items-start gap-2.5 text-sm"
-                  >
-                    <CheckCircle2
-                      className="text-primary mt-0.5 h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>{resp}</span>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+          <Grid cols={2} gap="medium">
+            <Card>
+              <CardHeader>
+                <CardTitle>{copy.committees.responsibilitiesLabel}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-col gap-3">
+                  {committee.responsibilities[locale].map((resp) => (
+                    <li
+                      key={resp}
+                      className="text-brand-secondary flex items-start gap-2.5 text-sm"
+                    >
+                      <CheckCircle2
+                        className="text-accent-text mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{resp}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{copy.committees.focusAreasLabel}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {committee.focusAreas[locale].map((area) => (
-                  <Badge key={area} variant="neutral">
-                    {area}
-                  </Badge>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </Grid>
+            <div className="flex flex-col gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>{copy.committees.focusAreasLabel}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-wrap gap-2">
+                    {committee.focusAreas[locale].map((area) => (
+                      <Badge key={area} variant="accent">
+                        {area}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
 
-        {/* Committee Leadership (Head & Vice Head ONLY when approved) */}
-        <section>
-          <SectionHeader title={copy.committees.leadershipTitle} />
-          <div className="mt-4">
-            {leaders.length === 0 ? (
-              <EmptyState
-                icon={<Users className="h-5 w-5" />}
-                title={copy.committees.leadershipTitle}
-                description={copy.committees.leadershipEmpty}
-              />
-            ) : (
-              <Grid cols={2} gap="medium">
-                {leaders.map((leader) => (
-                  <Card key={leader.id} className="flex items-center gap-4 p-5">
-                    <Avatar
-                      alt={leader.displayName[locale]}
-                      fallback={leader.displayName[locale].slice(0, 2).toUpperCase()}
-                      {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
-                    />
-                    <div>
-                      <p className="text-foreground font-semibold">{leader.displayName[locale]}</p>
+              <Card className="border-brand-accent/35 bg-surface-accent/60">
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <Layers className="text-accent-text h-4.5 w-4.5" aria-hidden="true" />
+                    <CardTitle>{copy.committees.howSupportsTitle}</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="type-body-sm text-brand-secondary">{supportBody}</p>
+                </CardContent>
+              </Card>
+            </div>
+          </Grid>
+        </Container>
+      </section>
+
+      {/* Committee Leadership & Related Activities */}
+      <section className="border-border bg-surface-secondary border-t py-14 sm:py-16">
+        <Container size="dashboard" className="flex flex-col gap-12">
+          <div>
+            <SectionHeader title={copy.committees.leadershipTitle} />
+            <div className="mt-5">
+              {leaders.length === 0 ? (
+                <EmptyState
+                  icon={<Users className="h-5 w-5" />}
+                  title={copy.committees.leadershipTitle}
+                  description={copy.committees.leadershipEmpty}
+                />
+              ) : (
+                <Grid cols={2} gap="medium">
+                  {leaders.map((leader) => (
+                    <Card key={leader.id} className="flex items-center gap-4 p-5">
+                      <Avatar
+                        alt={leader.displayName[locale]}
+                        fallback={leader.displayName[locale].slice(0, 2).toUpperCase()}
+                        {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
+                      />
+                      <div>
+                        <p className="text-brand-primary font-semibold">
+                          {leader.displayName[locale]}
+                        </p>
+                        <p className="type-caption text-muted-foreground">
+                          {copy.leadership.positions[leader.position]}
+                        </p>
+                      </div>
+                    </Card>
+                  ))}
+                </Grid>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <SectionHeader title={copy.committees.relatedActivitiesTitle} />
+            <div className="mt-5">
+              {relatedEvents.length === 0 ? (
+                <p className="type-body-sm text-muted-foreground">
+                  {copy.committees.relatedActivitiesEmpty}
+                </p>
+              ) : (
+                <Grid cols={2} gap="medium">
+                  {relatedEvents.map((event) => (
+                    <Card key={event.slug} className="p-5">
                       <p className="type-caption text-muted-foreground">
-                        {copy.leadership.positions[leader.position]}
+                        {formatDate(event.dateIso, locale)}
                       </p>
-                    </div>
-                  </Card>
-                ))}
-              </Grid>
-            )}
+                      <h3 className="type-h4 text-brand-primary mt-1">{event.title[locale]}</h3>
+                      <p className="type-body-sm text-muted-foreground mt-1">
+                        {event.summary[locale]}
+                      </p>
+                      <Button asChild variant="link" size="sm" className="mt-2">
+                        <Link href={`/${locale}/events/${event.slug}`}>
+                          {copy.events.viewDetails}
+                        </Link>
+                      </Button>
+                    </Card>
+                  ))}
+                </Grid>
+              )}
+            </div>
           </div>
-        </section>
 
-        {/* Related Public Activities */}
-        <section>
-          <SectionHeader title={copy.committees.relatedActivitiesTitle} />
-          <div className="mt-4">
-            {relatedEvents.length === 0 ? (
-              <p className="type-body-sm text-muted-foreground">
-                {copy.committees.relatedActivitiesEmpty}
-              </p>
-            ) : (
-              <Grid cols={2} gap="medium">
-                {relatedEvents.map((event) => (
-                  <Card key={event.slug} className="p-5">
-                    <p className="type-caption text-muted-foreground">
-                      {formatDate(event.dateIso, locale)}
-                    </p>
-                    <h3 className="type-h4 text-foreground mt-1">{event.title[locale]}</h3>
-                    <p className="type-body-sm text-muted-foreground mt-1">
-                      {event.summary[locale]}
-                    </p>
-                    <Button asChild variant="link" size="sm" className="mt-2">
-                      <Link href={`/${locale}/events/${event.slug}`}>
-                        {copy.events.viewDetails}
-                      </Link>
-                    </Button>
-                  </Card>
-                ))}
-              </Grid>
-            )}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Button asChild variant="outline">
+              <Link href={`/${locale}/committees`}>{copy.committees.allCommitteesCta}</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href={`/${locale}/activities`}>{copy.committees.exploreActivitiesCta}</Link>
+            </Button>
+            <Button asChild variant="primary">
+              <Link href={`/${locale}/join`}>{copy.committees.joinCta}</Link>
+            </Button>
           </div>
-        </section>
-
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <Button asChild variant="outline">
-            <Link href={`/${locale}/committees`}>{copy.committees.allCommitteesCta}</Link>
-          </Button>
-          <Button asChild variant="primary">
-            <Link href={`/${locale}/activities`}>{copy.committees.exploreActivitiesCta}</Link>
-          </Button>
-        </div>
-      </Stack>
-    </Container>
+        </Container>
+      </section>
+    </div>
   );
 }

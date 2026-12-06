@@ -159,4 +159,28 @@
   [dir="rtl"] .type-body-sm {
     line-height: 1.8;
   }
+
+  /* Subtle engineering blueprint & robotics circuit grid textures */
+  .bg-robo-grid-dark {
+    background-image:
+      linear-gradient(to right, rgb(8 191 229 / 0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(8 191 229 / 0.08) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+
+  .bg-robo-grid-light {
+    background-image:
+      linear-gradient(to right, rgb(9 38 74 / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(9 38 74 / 0.045) 1px, transparent 1px);
+    background-size: 36px 36px;
+  }
+
+  .bg-robo-hero-glow {
+    background-image: radial-gradient(
+      ellipse 60% 55% at 75% 45%,
+      rgb(8 191 229 / 0.22) 0%,
+      rgb(23 59 93 / 0.3) 45%,
+      transparent 75%
+    );
+  }
 }

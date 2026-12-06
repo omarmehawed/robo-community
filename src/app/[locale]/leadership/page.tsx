@@ -1,9 +1,10 @@
-import { Users } from "lucide-react";
+import { ArrowRight, Users } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container, Grid, Stack } from "@/components/layouts";
-import { EmptyState, PageHeader, SectionHeader } from "@/components/shared";
+import { PublicPageHero } from "@/components/public";
+import { EmptyState, SectionHeader } from "@/components/shared";
 import { Avatar, Badge, Button, Card } from "@/components/ui";
 import {
   getCommitteeBySlug,
@@ -57,10 +58,10 @@ function LeaderCard({
         {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
       />
       <div className="flex min-w-0 flex-col gap-1 text-start">
-        <p className="text-foreground truncate font-semibold">{leader.displayName[locale]}</p>
+        <p className="text-brand-primary truncate font-semibold">{leader.displayName[locale]}</p>
         <p className="type-caption text-muted-foreground">{positionLabel}</p>
         {committee ? (
-          <Badge variant="neutral" className="mt-1 w-fit">
+          <Badge variant="accent" className="mt-1 w-fit">
             {committee.name[locale]}
           </Badge>
         ) : null}
@@ -85,82 +86,88 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
   const committeeViceHeads = allLeaders.filter((l) => l.position === "committee_vice_head");
 
   return (
-    <Container size="dashboard" className="py-10">
-      <Stack gap="section">
-        <PageHeader
-          overline={copy.leadership.overline}
-          title={copy.leadership.title}
-          description={copy.leadership.description}
-          actions={
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/${locale}/committees`}>{copy.leadership.ctaCommittees}</Link>
-            </Button>
-          }
-        />
+    <div className="flex flex-col">
+      <PublicPageHero
+        overline={copy.leadership.overline}
+        title={copy.leadership.title}
+        description={copy.leadership.description}
+        actions={
+          <Button
+            asChild
+            variant="primary"
+            trailingIcon={<ArrowRight className="h-4 w-4 rtl:rotate-180" />}
+          >
+            <Link href={`/${locale}/committees`}>{copy.leadership.ctaCommittees}</Link>
+          </Button>
+        }
+      />
 
-        {allLeaders.length === 0 ? (
-          <EmptyState
-            icon={<Users className="h-5 w-5" />}
-            title={copy.leadership.emptyTitle}
-            description={copy.leadership.emptyDescription}
-            action={
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/${locale}/committees`}>{copy.leadership.ctaCommittees}</Link>
-              </Button>
-            }
-          />
-        ) : (
-          <Stack gap="section">
-            {board.length > 0 ? (
-              <section>
-                <SectionHeader title={copy.leadership.boardSectionTitle} />
-                <Grid cols={2} gap="medium" className="mt-4">
-                  {board.map((leader) => (
-                    <LeaderCard
-                      key={leader.id}
-                      leader={leader}
-                      locale={locale}
-                      positionLabel={copy.leadership.positions[leader.position]}
-                    />
-                  ))}
-                </Grid>
-              </section>
-            ) : null}
+      <section className="bg-surface-secondary py-14 sm:py-16">
+        <Container size="dashboard">
+          {allLeaders.length === 0 ? (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title={copy.leadership.emptyTitle}
+              description={copy.leadership.emptyDescription}
+              action={
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/${locale}/committees`}>{copy.leadership.ctaCommittees}</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <Stack gap="section">
+              {board.length > 0 ? (
+                <section>
+                  <SectionHeader title={copy.leadership.boardSectionTitle} />
+                  <Grid cols={2} gap="medium" className="mt-5">
+                    {board.map((leader) => (
+                      <LeaderCard
+                        key={leader.id}
+                        leader={leader}
+                        locale={locale}
+                        positionLabel={copy.leadership.positions[leader.position]}
+                      />
+                    ))}
+                  </Grid>
+                </section>
+              ) : null}
 
-            {committeeHeads.length > 0 ? (
-              <section>
-                <SectionHeader title={copy.leadership.committeeHeadsTitle} />
-                <Grid cols={3} gap="medium" className="mt-4">
-                  {committeeHeads.map((leader) => (
-                    <LeaderCard
-                      key={leader.id}
-                      leader={leader}
-                      locale={locale}
-                      positionLabel={copy.leadership.positions[leader.position]}
-                    />
-                  ))}
-                </Grid>
-              </section>
-            ) : null}
+              {committeeHeads.length > 0 ? (
+                <section>
+                  <SectionHeader title={copy.leadership.committeeHeadsTitle} />
+                  <Grid cols={3} gap="medium" className="mt-5">
+                    {committeeHeads.map((leader) => (
+                      <LeaderCard
+                        key={leader.id}
+                        leader={leader}
+                        locale={locale}
+                        positionLabel={copy.leadership.positions[leader.position]}
+                      />
+                    ))}
+                  </Grid>
+                </section>
+              ) : null}
 
-            {committeeViceHeads.length > 0 ? (
-              <section>
-                <SectionHeader title={copy.leadership.committeeViceHeadsTitle} />
-                <Grid cols={3} gap="medium" className="mt-4">
-                  {committeeViceHeads.map((leader) => (
-                    <LeaderCard
-                      key={leader.id}
-                      leader={leader}
-                      locale={locale}
-                      positionLabel={copy.leadership.positions[leader.position]}
-                    />
-                  ))}
-                </Grid>
-              </section>
-            ) : null}
-          </Stack>
-        )}
-      </Stack>
-    </Container>
+              {committeeViceHeads.length > 0 ? (
+                <section>
+                  <SectionHeader title={copy.leadership.committeeViceHeadsTitle} />
+                  <Grid cols={3} gap="medium" className="mt-5">
+                    {committeeViceHeads.map((leader) => (
+                      <LeaderCard
+                        key={leader.id}
+                        leader={leader}
+                        locale={locale}
+                        positionLabel={copy.leadership.positions[leader.position]}
+                      />
+                    ))}
+                  </Grid>
+                </section>
+              ) : null}
+            </Stack>
+          )}
+        </Container>
+      </section>
+    </div>
   );
 }

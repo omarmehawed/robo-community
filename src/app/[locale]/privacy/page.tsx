@@ -1,7 +1,7 @@
 import { type Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Container, Stack } from "@/components/layouts";
-import { PageHeader } from "@/components/shared";
+import { PublicPageHero } from "@/components/public";
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { getPublicCopy } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
@@ -33,30 +33,34 @@ export default async function PrivacyPage({ params }: PrivacyPageProps) {
   const copy = getPublicCopy(locale);
 
   return (
-    <Container size="narrow" className="py-10">
-      <Stack gap="large">
-        <PageHeader
-          overline={copy.privacy.overline}
-          title={copy.privacy.title}
-          description={copy.privacy.description}
-          actions={<Badge variant="warning">{copy.brand.draftBadge}</Badge>}
-        />
+    <div className="flex flex-col">
+      <PublicPageHero
+        overline={copy.privacy.overline}
+        title={copy.privacy.title}
+        description={copy.privacy.description}
+        actions={<Badge variant="warning">{copy.brand.draftBadge}</Badge>}
+      />
 
-        <Alert variant="warning">{copy.privacy.description}</Alert>
+      <section className="bg-surface-secondary py-14 sm:py-16">
+        <Container size="narrow">
+          <Stack gap="large">
+            <Alert variant="warning">{copy.privacy.description}</Alert>
 
-        <Stack gap="medium">
-          {copy.privacy.sections.map((section) => (
-            <Card key={section.title}>
-              <CardHeader>
-                <CardTitle>{section.title}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="type-body-md text-foreground-secondary">{section.body}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </Stack>
-      </Stack>
-    </Container>
+            <Stack gap="medium">
+              {copy.privacy.sections.map((section) => (
+                <Card key={section.title}>
+                  <CardHeader>
+                    <CardTitle>{section.title}</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="type-body-md text-muted-foreground">{section.body}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </Stack>
+          </Stack>
+        </Container>
+      </section>
+    </div>
   );
 }

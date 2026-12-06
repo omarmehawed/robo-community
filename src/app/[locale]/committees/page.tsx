@@ -1,7 +1,7 @@
 import { type Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Container, Stack } from "@/components/layouts";
-import { PageHeader } from "@/components/shared";
+import { Container } from "@/components/layouts";
+import { PublicPageHero } from "@/components/public";
 import { getCommittees, getPublicCopy } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
@@ -34,16 +34,18 @@ export default async function CommitteesPage({ params }: CommitteesPageProps) {
   const committees = getCommittees();
 
   return (
-    <Container size="dashboard" className="py-10">
-      <Stack gap="large">
-        <PageHeader
-          overline={copy.committees.overline}
-          title={copy.committees.title}
-          description={copy.committees.description}
-        />
+    <div className="flex flex-col">
+      <PublicPageHero
+        overline={copy.committees.overline}
+        title={copy.committees.title}
+        description={copy.committees.description}
+      />
 
-        <CommitteesExplorer committees={committees} locale={locale} copy={copy.committees} />
-      </Stack>
-    </Container>
+      <section className="bg-surface-secondary py-14 sm:py-16">
+        <Container size="dashboard">
+          <CommitteesExplorer committees={committees} locale={locale} copy={copy.committees} />
+        </Container>
+      </section>
+    </div>
   );
 }

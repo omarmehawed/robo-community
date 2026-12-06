@@ -39,27 +39,37 @@ export interface CommitteeCardProps {
 
 export function CommitteeCard({ committee, locale, ctaLabel }: CommitteeCardProps) {
   const IconComponent = COMMITTEE_ICONS[committee.slug];
+  const isTechnical = committee.category === "technical";
 
   return (
-    <Card variant="interactive" className="flex h-full flex-col">
+    <Card
+      variant="interactive"
+      className="group hover:border-brand-accent/60 relative flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5"
+    >
+      <div
+        aria-hidden="true"
+        className={isTechnical ? "bg-brand-accent h-1 w-full" : "bg-brand-primary h-1 w-full"}
+      />
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <span className="border-brand-accent/35 bg-surface-accent text-brand-primary flex h-10 w-10 items-center justify-center rounded-lg border">
+          <span className="border-brand-accent/35 bg-surface-accent text-brand-primary group-hover:bg-brand-primary group-hover:text-brand-accent flex h-11 w-11 items-center justify-center rounded-lg border transition-colors">
             <IconComponent className="h-5 w-5" aria-hidden="true" />
           </span>
-          <Badge variant="accent">{committee.abbreviation}</Badge>
+          <Badge variant={isTechnical ? "accent" : "primary"}>{committee.abbreviation}</Badge>
         </div>
-        <CardTitle className="mt-2">{committee.name[locale]}</CardTitle>
+        <CardTitle className="mt-3">{committee.name[locale]}</CardTitle>
       </CardHeader>
       <CardContent className="flex-1">
         <p className="type-body-sm text-muted-foreground">{committee.shortDescription[locale]}</p>
       </CardContent>
-      <CardFooter className="justify-start">
+      <CardFooter className="border-border/60 mt-2 justify-start border-t pt-4">
         <Button
           asChild
           variant="link"
           size="sm"
-          trailingIcon={<ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />}
+          trailingIcon={
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
+          }
         >
           <Link href={`/${locale}/committees/${committee.slug}`}>{ctaLabel}</Link>
         </Button>

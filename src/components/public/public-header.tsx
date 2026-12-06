@@ -1,11 +1,11 @@
 "use client";
 
 import { Menu } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Container } from "@/components/layouts";
-import { BrandWordmark } from "@/components/shared";
 import {
   Button,
   Drawer,
@@ -54,7 +54,7 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
   };
 
   return (
-    <header className="border-border bg-surface/95 sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
+    <header className="border-border bg-surface/98 shadow-subtle sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
       <a
         href="#main-content"
         className="focus:bg-interactive-primary focus:text-brand-primary sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-[var(--z-toast)] focus:rounded-md focus:px-3 focus:py-2 focus:text-xs focus:font-semibold"
@@ -62,14 +62,26 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
         {copy.nav.skipToContent}
       </a>
 
-      <Container size="dashboard" className="flex h-16 items-center justify-between gap-3">
-        {/* Brand */}
+      <Container size="dashboard" className="flex h-18 items-center justify-between gap-3">
+        {/* Brand — Actual ROBO logo seamlessly presented on the white header surface */}
         <Link
           href={`/${locale}`}
           aria-label={copy.brand.homeAriaLabel}
-          className="inline-flex shrink-0 items-center rounded-sm py-1"
+          className="group inline-flex shrink-0 items-center gap-2.5 rounded-md py-1"
         >
-          <BrandWordmark showPlatformLabel />
+          <span className="relative flex h-11 w-28 items-center overflow-hidden">
+            <Image
+              src="/images/brand/robo-logo.jpg"
+              alt="ROBO"
+              width={112}
+              height={44}
+              priority
+              className="h-24 w-28 object-cover object-center transition-transform duration-150 group-hover:scale-[1.03]"
+            />
+          </span>
+          <span className="border-border text-brand-secondary hidden border-s ps-2.5 text-xs font-semibold tracking-wide sm:inline">
+            Ecosystem
+          </span>
         </Link>
 
         {/* Desktop Primary Navigation */}
@@ -82,9 +94,9 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                  "relative rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors",
                   active
-                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-2 after:-bottom-0.5 after:h-0.5 after:rounded-full"
+                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full"
                     : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
                 )}
               >
@@ -95,7 +107,7 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
         </nav>
 
         {/* Desktop Actions */}
-        <div className="hidden items-center gap-2 xl:flex">
+        <div className="hidden items-center gap-2.5 xl:flex">
           <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
           <Button asChild size="sm" variant="primary">
             <Link href={`/${locale}/join`}>{copy.nav.join}</Link>
@@ -119,7 +131,20 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
             <DrawerContent side="end" closeLabel={copy.nav.closeMenu}>
               <DrawerHeader>
                 <DrawerTitle>
-                  <BrandWordmark showPlatformLabel />
+                  <span className="inline-flex items-center gap-2">
+                    <span className="relative flex h-10 w-24 items-center overflow-hidden">
+                      <Image
+                        src="/images/brand/robo-logo.jpg"
+                        alt="ROBO"
+                        width={96}
+                        height={40}
+                        className="h-20 w-24 object-cover object-center"
+                      />
+                    </span>
+                    <span className="type-caption text-brand-secondary font-semibold">
+                      Ecosystem
+                    </span>
+                  </span>
                 </DrawerTitle>
                 <DrawerDescription>{copy.brand.tagline}</DrawerDescription>
               </DrawerHeader>

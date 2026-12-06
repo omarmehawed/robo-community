@@ -3,7 +3,8 @@ import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container, Grid, Stack } from "@/components/layouts";
-import { EmptyState, PageHeader } from "@/components/shared";
+import { PublicPageHero } from "@/components/public";
+import { EmptyState } from "@/components/shared";
 import {
   Badge,
   Button,
@@ -60,90 +61,98 @@ export default async function EventsPage({ params, searchParams }: EventsPagePro
   ];
 
   return (
-    <Container size="dashboard" className="py-10">
-      <Stack gap="large">
-        <PageHeader
-          overline={copy.events.overline}
-          title={copy.events.title}
-          description={copy.events.description}
-        />
+    <div className="flex flex-col">
+      <PublicPageHero
+        overline={copy.events.overline}
+        title={copy.events.title}
+        description={copy.events.description}
+      />
 
-        {allPublished.length > 0 ? (
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="group"
-            aria-label={copy.events.title}
-          >
-            {filterOptions.map((opt) => (
-              <Button
-                key={opt.id}
-                asChild
-                size="sm"
-                variant={activeFilter === opt.id ? "primary" : "outline"}
+      <section className="bg-surface-secondary py-14 sm:py-16">
+        <Container size="dashboard">
+          <Stack gap="large">
+            {allPublished.length > 0 ? (
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label={copy.events.title}
               >
-                <Link
-                  href={
-                    opt.id === "all" ? `/${locale}/events` : `/${locale}/events?filter=${opt.id}`
-                  }
-                  aria-current={activeFilter === opt.id ? "true" : undefined}
-                >
-                  {opt.label}
-                </Link>
-              </Button>
-            ))}
-          </div>
-        ) : null}
-
-        {events.length === 0 ? (
-          <EmptyState
-            icon={<Calendar className="h-5 w-5" />}
-            title={copy.events.emptyTitle}
-            description={copy.events.emptyDescription}
-          />
-        ) : (
-          <Grid cols={3} gap="medium">
-            {events.map((event) => (
-              <Card key={event.slug} className="flex h-full flex-col">
-                <CardHeader>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge
-                      variant={
-                        event.status === "upcoming"
-                          ? "info"
-                          : event.status === "ongoing"
-                            ? "success"
-                            : event.status === "cancelled"
-                              ? "danger"
-                              : "neutral"
+                {filterOptions.map((opt) => (
+                  <Button
+                    key={opt.id}
+                    asChild
+                    size="sm"
+                    variant={activeFilter === opt.id ? "primary" : "outline"}
+                  >
+                    <Link
+                      href={
+                        opt.id === "all"
+                          ? `/${locale}/events`
+                          : `/${locale}/events?filter=${opt.id}`
                       }
+                      aria-current={activeFilter === opt.id ? "true" : undefined}
                     >
-                      {copy.events.statuses[event.status]}
-                    </Badge>
-                    <span className="type-caption text-muted-foreground">
-                      {formatDate(event.dateIso, locale)}
-                    </span>
-                  </div>
-                  <CardTitle className="mt-2">{event.title[locale]}</CardTitle>
-                  <CardDescription className="inline-flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      {event.location[locale]} · {event.format[locale]}
-                    </span>
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex-1">
-                  <p className="type-body-sm text-muted-foreground">{event.summary[locale]}</p>
-                </CardContent>
-                <CardFooter className="justify-start">
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/${locale}/events/${event.slug}`}>{copy.events.viewDetails}</Link>
+                      {opt.label}
+                    </Link>
                   </Button>
-                </CardFooter>
-              </Card>
-            ))}
-          </Grid>
-        )}
-      </Stack>
-    </Container>
+                ))}
+              </div>
+            ) : null}
+
+            {events.length === 0 ? (
+              <EmptyState
+                icon={<Calendar className="h-5 w-5" />}
+                title={copy.events.emptyTitle}
+                description={copy.events.emptyDescription}
+              />
+            ) : (
+              <Grid cols={3} gap="medium">
+                {events.map((event) => (
+                  <Card key={event.slug} className="flex h-full flex-col">
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge
+                          variant={
+                            event.status === "upcoming"
+                              ? "accent"
+                              : event.status === "ongoing"
+                                ? "success"
+                                : event.status === "cancelled"
+                                  ? "danger"
+                                  : "neutral"
+                          }
+                        >
+                          {copy.events.statuses[event.status]}
+                        </Badge>
+                        <span className="type-caption text-muted-foreground">
+                          {formatDate(event.dateIso, locale)}
+                        </span>
+                      </div>
+                      <CardTitle className="mt-2">{event.title[locale]}</CardTitle>
+                      <CardDescription className="inline-flex items-center gap-1">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {event.location[locale]} · {event.format[locale]}
+                        </span>
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex-1">
+                      <p className="type-body-sm text-muted-foreground">{event.summary[locale]}</p>
+                    </CardContent>
+                    <CardFooter className="border-border/60 mt-2 justify-start border-t pt-4">
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/${locale}/events/${event.slug}`}>
+                          {copy.events.viewDetails}
+                        </Link>
+                      </Button>
+                    </CardFooter>
+                  </Card>
+                ))}
+              </Grid>
+            )}
+          </Stack>
+        </Container>
+      </section>
+    </div>
   );
 }

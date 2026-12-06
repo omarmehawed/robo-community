@@ -21,6 +21,10 @@ export const metadata: Metadata = {
     template: `%s | ${siteConfig.shortName}`,
   },
   description: siteConfig.description,
+  icons: {
+    icon: "/images/brand/robo-logo.jpg",
+    apple: "/images/brand/robo-logo.jpg",
+  },
 };
 
 export const viewport: Viewport = {

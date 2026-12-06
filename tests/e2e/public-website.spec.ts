@@ -12,7 +12,7 @@ test.describe("Phase 3 Public Website — Core User Journeys (Production Build)"
       .getByRole("link", { name: "About" })
       .click();
     await expect(page).toHaveURL(/\/en\/about$/);
-    await expect(page.locator('img[src*="robo-logo.jpg"]')).toBeVisible();
+    await expect(page.getByRole("img", { name: "ROBO supplied brand logo" })).toBeVisible();
 
     // Return to Homepage via brand link
     await page.getByRole("link", { name: "ROBO Ecosystem — Home" }).first().click();
@@ -38,7 +38,7 @@ test.describe("Phase 3 Public Website — Core User Journeys (Production Build)"
     await expect(page).toHaveURL(/\/en\/committees\/core-tech$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Core Tech");
 
-    await page.getByRole("link", { name: "All Committees" }).click();
+    await page.getByRole("link", { name: "Back to Committees" }).first().click();
     await expect(page).toHaveURL(/\/en\/committees$/);
 
     const invalid = await page.goto("/en/committees/not-a-real-committee");
