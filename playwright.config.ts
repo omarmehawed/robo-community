@@ -18,19 +18,23 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: `pnpm exec next start -H 127.0.0.1 -p ${port}`,
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-    env: {
-      NODE_ENV: "production",
-      APP_URL: baseURL,
-      NEXT_PUBLIC_APP_URL: baseURL,
-      DATABASE_URL:
-        process.env.TEST_DATABASE_URL ??
-        process.env.DATABASE_URL ??
-        "postgresql://robo_app:placeholder@127.0.0.1:5432/robo_test",
-    },
-  },
+  ...(process.env.PLAYWRIGHT_DEV_URL
+    ? {}
+    : {
+        webServer: {
+          command: `pnpm exec next start -H 127.0.0.1 -p ${port}`,
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+          env: {
+            NODE_ENV: "production",
+            APP_URL: baseURL,
+            NEXT_PUBLIC_APP_URL: baseURL,
+            DATABASE_URL:
+              process.env.TEST_DATABASE_URL ??
+              process.env.DATABASE_URL ??
+              "postgresql://robo_app:placeholder@127.0.0.1:5432/robo_test",
+          },
+        },
+      }),
 });

@@ -26,6 +26,12 @@ test.describe("Phase 1 Foundation E2E", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Page not found");
   });
 
+  test("internal design system showcase returns HTTP 404 in production", async ({ page }) => {
+    const response = await page.goto("/design-system");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Page not found");
+  });
+
   test("health API returns standardized JSON envelope and x-request-id", async ({ request }) => {
     const response = await request.get("/api/health");
     // 200 when database is reachable, 503 when database is not yet provisioned
