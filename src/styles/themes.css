@@ -1,0 +1,121 @@
+/* ==========================================================================
+ * ROBO Ecosystem — Centralized Theme Architecture (Phase 2)
+ *
+ * The global application uses the NEUTRAL PROVISIONAL light theme defined in
+ * src/styles/tokens.css until the owner explicitly approves a brand palette.
+ *
+ * The `[data-palette-preview="..."]` scopes below are used ONLY inside the
+ * internal `/design-system` showcase so the owner can evaluate the three
+ * proposed brand directions live without affecting the global application.
+ * ========================================================================== */
+
+/* Direction A — Precision Circuit (Logo-Native Navy & Electric Signal Blue) */
+[data-palette-preview="direction-a"] {
+  --color-background: #f8fafc;
+  --color-background-secondary: #eef4fb;
+  --color-foreground: #091529;
+  --color-foreground-secondary: #2b4162;
+
+  --color-surface: #ffffff;
+  --color-surface-secondary: #eef4fb;
+  --color-surface-elevated: #ffffff;
+
+  --color-primary: #0b1f3a;
+  --color-primary-hover: #071528;
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #e0f2fe;
+  --color-secondary-hover: #bae6fd;
+  --color-secondary-foreground: #0b1f3a;
+
+  --color-accent: #0369a1;
+  --color-accent-hover: #075985;
+  --color-accent-foreground: #ffffff;
+
+  --color-muted: #e6eef8;
+  --color-muted-foreground: #3f5574;
+
+  --color-border: #c5d6ea;
+  --color-border-subtle: #dce7f4;
+  --color-input: #b8cde5;
+  --color-ring: #0369a1;
+
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #be123c;
+  --color-info: #0369a1;
+}
+
+/* Direction B — Lab Graphite & Signal Teal (Hardware Engineering Studio) */
+[data-palette-preview="direction-b"] {
+  --color-background: #fafafa;
+  --color-background-secondary: #f2f4f5;
+  --color-foreground: #111827;
+  --color-foreground-secondary: #374151;
+
+  --color-surface: #ffffff;
+  --color-surface-secondary: #f3f4f6;
+  --color-surface-elevated: #ffffff;
+
+  --color-primary: #111827;
+  --color-primary-hover: #030712;
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #ccfbf1;
+  --color-secondary-hover: #99f6e4;
+  --color-secondary-foreground: #115e59;
+
+  --color-accent: #0f766e;
+  --color-accent-hover: #115e59;
+  --color-accent-foreground: #ffffff;
+
+  --color-muted: #f3f4f6;
+  --color-muted-foreground: #4b5563;
+
+  --color-border: #d1d5db;
+  --color-border-subtle: #e5e7eb;
+  --color-input: #cbd5e1;
+  --color-ring: #0f766e;
+
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --color-info: #1d4ed8;
+}
+
+/* Direction C — Cobalt Blueprint & Amber Lab (Industrial Robotics & PCB) */
+[data-palette-preview="direction-c"] {
+  --color-background: #f8fafc;
+  --color-background-secondary: #eff4ff;
+  --color-foreground: #0f172a;
+  --color-foreground-secondary: #334155;
+
+  --color-surface: #ffffff;
+  --color-surface-secondary: #eff4ff;
+  --color-surface-elevated: #ffffff;
+
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-primary-foreground: #ffffff;
+
+  --color-secondary: #e2e8f0;
+  --color-secondary-hover: #cbd5e1;
+  --color-secondary-foreground: #0f172a;
+
+  --color-accent: #b45309;
+  --color-accent-hover: #92400e;
+  --color-accent-foreground: #ffffff;
+
+  --color-muted: #eef2f7;
+  --color-muted-foreground: #475569;
+
+  --color-border: #cbd5e1;
+  --color-border-subtle: #e2e8f0;
+  --color-input: #cbd5e1;
+  --color-ring: #1d4ed8;
+
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --color-info: #0369a1;
+}

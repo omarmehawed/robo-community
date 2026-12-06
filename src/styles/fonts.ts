@@ -1,14 +1,14 @@
-import { Geist, Noto_Sans_Arabic } from "next/font/google";
+import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
 
 /**
- * PROVISIONAL FONT CONFIGURATION (Phase 1)
+ * PROVISIONAL FONT CONFIGURATION (Phase 2)
  *
- * These fonts provide temporary Latin + Arabic coverage until the approved
- * ROBO brand typography is introduced in Phase 2.
+ * Latin: Geist
+ * Arabic: Noto Sans Arabic
+ * Technical / Monospace: Geist Mono
  *
- * Components must reference the semantic CSS font variables (`--font-sans`),
- * never these font loaders directly, so Phase 2 can swap typography in this
- * single file without modifying individual components.
+ * All components consume semantic CSS font variables (`--font-sans`, `--font-mono`),
+ * never these loaders directly, so brand typography can be updated centrally here.
  */
 
 export const latinFont = Geist({
@@ -24,4 +24,10 @@ export const arabicFont = Noto_Sans_Arabic({
   display: "swap",
 });
 
-export const fontVariables = `${latinFont.variable} ${arabicFont.variable}`;
+export const monoFont = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-tech-mono",
+  display: "swap",
+});
+
+export const fontVariables = `${latinFont.variable} ${arabicFont.variable} ${monoFont.variable}`;
