@@ -22,7 +22,8 @@ export function Stepper({ steps, className }: StepperProps) {
             className={cn(
               "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
               step.status === "completed" && "border-primary bg-primary text-primary-foreground",
-              step.status === "current" && "border-accent bg-surface text-accent",
+              step.status === "current" &&
+                "border-brand-accent bg-surface-accent text-brand-primary",
               step.status === "upcoming" && "border-border bg-surface text-muted-foreground",
             )}
           >

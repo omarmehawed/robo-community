@@ -9,12 +9,14 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground hover:bg-primary-hover shadow-subtle",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
-        outline: "border border-border bg-surface text-foreground hover:bg-muted",
-        ghost: "bg-transparent text-foreground hover:bg-muted",
+        primary:
+          "bg-interactive-primary text-interactive-primary-foreground font-semibold hover:bg-interactive-primary-hover shadow-subtle",
+        secondary: "bg-brand-primary text-text-inverse hover:bg-brand-secondary shadow-subtle",
+        outline:
+          "border border-brand-primary/25 bg-surface text-brand-primary hover:border-brand-primary/50 hover:bg-surface-secondary",
+        ghost: "bg-transparent text-brand-primary hover:bg-surface-secondary",
         destructive: "bg-danger text-danger-foreground hover:bg-danger-hover shadow-subtle",
-        link: "h-auto p-0 text-accent underline-offset-4 hover:underline",
+        link: "h-auto p-0 text-accent-text underline-offset-4 hover:text-brand-primary hover:underline",
       },
       size: {
         sm: "h-8 px-3 text-xs",

@@ -2,7 +2,6 @@ import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Container } from "@/components/layouts";
 import { BrandWordmark } from "@/components/shared";
-import { Separator } from "@/components/ui";
 import { getContactChannels, type PublicCopy } from "@/content/public";
 import { type Locale } from "@/i18n";
 import { LanguageSwitcher } from "./language-switcher";
@@ -13,6 +12,13 @@ export interface PublicFooterProps {
   copyrightYear: number;
 }
 
+/**
+ * Official ROBO Footer:
+ * - Deep Navy (#09264A) primary background
+ * - White (#FFFFFF) primary text
+ * - ROBO Cyan (#08BFE5) section labels, links, and interactive accents (6.91:1 on Deep Navy)
+ * - Secondary Navy (#173B5D) structural subdivisions
+ */
 export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps) {
   const channels = getContactChannels();
 
@@ -41,29 +47,27 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
   ];
 
   return (
-    <footer className="border-border-subtle bg-surface-secondary/60 text-foreground mt-16 border-t">
+    <footer className="border-brand-accent bg-brand-primary text-text-inverse mt-16 border-t-2">
       <Container size="dashboard" className="py-12">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand Column */}
           <div className="flex flex-col gap-3">
             <Link href={`/${locale}`} aria-label={copy.brand.homeAriaLabel} className="w-fit">
-              <BrandWordmark showPlatformLabel />
+              <BrandWordmark showPlatformLabel inverse />
             </Link>
-            <p className="type-body-sm text-muted-foreground">{copy.brand.footerDescription}</p>
-            <p className="type-caption text-foreground-secondary font-medium">
-              {copy.brand.tagline}
-            </p>
+            <p className="type-body-sm text-text-inverse/80">{copy.brand.footerDescription}</p>
+            <p className="type-caption text-brand-accent font-semibold">{copy.brand.tagline}</p>
           </div>
 
           {/* Main Navigation */}
-          <div className="flex flex-col gap-2.5">
-            <h2 className="type-overline text-muted-foreground">{copy.nav.mainGroup}</h2>
+          <div className="flex flex-col gap-3">
+            <h2 className="type-overline text-brand-accent">{copy.nav.mainGroup}</h2>
             <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
               {mainLinks.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="text-foreground-secondary hover:text-foreground transition-colors"
+                    className="text-text-inverse/85 hover:text-brand-accent transition-colors"
                   >
                     {item.label}
                   </Link>
@@ -73,14 +77,14 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
           </div>
 
           {/* Community Links */}
-          <div className="flex flex-col gap-2.5">
-            <h2 className="type-overline text-muted-foreground">{copy.nav.communityGroup}</h2>
+          <div className="flex flex-col gap-3">
+            <h2 className="type-overline text-brand-accent">{copy.nav.communityGroup}</h2>
             <ul className="flex flex-col gap-2 text-sm">
               {communityLinks.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="text-foreground-secondary hover:text-foreground transition-colors"
+                    className="text-text-inverse/85 hover:text-brand-accent transition-colors"
                   >
                     {item.label}
                   </Link>
@@ -91,13 +95,13 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
 
           {/* Legal, Social & Language */}
           <div className="flex flex-col gap-3">
-            <h2 className="type-overline text-muted-foreground">{copy.nav.legalGroup}</h2>
+            <h2 className="type-overline text-brand-accent">{copy.nav.legalGroup}</h2>
             <ul className="flex flex-col gap-2 text-sm">
               {legalLinks.map((item) => (
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="text-foreground-secondary hover:text-foreground transition-colors"
+                    className="text-text-inverse/85 hover:text-brand-accent transition-colors"
                   >
                     {item.label}
                   </Link>
@@ -113,7 +117,7 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
                       href={social.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-foreground-secondary hover:text-foreground inline-flex items-center gap-1"
+                      className="text-brand-accent inline-flex items-center gap-1 hover:underline"
                     >
                       <span>{social.label}</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -124,18 +128,18 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
             ) : null}
 
             <div className="mt-2">
-              <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
+              <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} inverse />
             </div>
           </div>
         </div>
 
-        <Separator className="my-8" />
+        <div className="bg-brand-secondary my-8 h-px w-full" />
 
-        <div className="text-muted-foreground flex flex-col items-start justify-between gap-2 text-xs sm:flex-row sm:items-center">
+        <div className="text-text-inverse/75 flex flex-col items-start justify-between gap-2 text-xs sm:flex-row sm:items-center">
           <p>
             © {copyrightYear} {copy.brand.platform}.
           </p>
-          <p>{copy.brand.tagline}</p>
+          <p className="text-brand-accent">{copy.brand.tagline}</p>
         </div>
       </Container>
     </footer>

@@ -25,7 +25,7 @@ export function AccordionTrigger({
     <RadixAccordion.Header className="flex">
       <RadixAccordion.Trigger
         className={cn(
-          "text-foreground hover:text-accent flex flex-1 cursor-pointer items-center justify-between gap-3 py-3.5 text-start text-sm font-medium transition-colors [&[data-state=open]>svg]:rotate-180",
+          "text-foreground hover:text-accent-text flex flex-1 cursor-pointer items-center justify-between gap-3 py-3.5 text-start text-sm font-medium transition-colors [&[data-state=open]>svg]:rotate-180",
           className,
         )}
         {...props}

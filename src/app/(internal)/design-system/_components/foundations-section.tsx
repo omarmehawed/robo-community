@@ -1,13 +1,11 @@
 "use client";
 
-import { CheckCircle2, Palette } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import Image from "next/image";
-import { Container, Grid, Stack } from "@/components/layouts";
+import { Grid, Stack } from "@/components/layouts";
 import { BrandWordmark, SectionHeader } from "@/components/shared";
 import {
-  Alert,
   Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -15,12 +13,14 @@ import {
   CardTitle,
   Separator,
 } from "@/components/ui";
-import { PALETTE_PROPOSALS, TYPOGRAPHY_SCALE, type PaletteId } from "@/config/design-system";
+import {
+  OFFICIAL_ROBO_PALETTE,
+  SUPPORTING_UI_TOKENS,
+  TYPOGRAPHY_SCALE,
+} from "@/config/design-system";
 
 export interface FoundationsSectionProps {
   dir: "ltr" | "rtl";
-  palette: PaletteId;
-  onPaletteChange: (palette: PaletteId) => void;
 }
 
 const SPACING_TOKENS = [
@@ -48,23 +48,21 @@ const SHADOW_TOKENS = [
   { name: "Modal", cls: "shadow-modal" },
 ];
 
-export function FoundationsSection({ dir, palette, onPaletteChange }: FoundationsSectionProps) {
+export function FoundationsSection({ dir }: FoundationsSectionProps) {
   const isRtl = dir === "rtl";
 
   return (
     <Stack gap="section">
-      {/* 1. Brand Identity Proposal & Asset Audit */}
+      {/* 1. Official Brand Assets & Wordmark */}
       <section aria-labelledby="section-brand">
         <SectionHeader
           title={
-            isRtl
-              ? "1. مقترح الهوية البصرية وتدقيق الأصول"
-              : "1. Brand Identity Proposal & Asset Audit"
+            isRtl ? "1. الهوية البصرية وأصول الشعار" : "1. Brand Identity & Supplied Logo Asset"
           }
           description={
             isRtl
-              ? "الشعار المرفق محفوظ كأصل حالي قيد المراجعة، بينما تستخدم المكونات العلامة النصية المؤقتة حتى اعتماد ملفات SVG."
-              : "Supplied ROBO logo asset preserved for review. UI components use the provisional text wordmark until SVG/transparent PNG assets are approved."
+              ? "لوحة ألوان روبو الرسمية المعتمدة مطبّقة عالمياً عبر الرموز التصميمية المركزية."
+              : "Official approved ROBO color palette applied globally via centralized semantic tokens."
           }
         />
         <Grid cols={2} gap="medium" className="mt-4">
@@ -74,14 +72,14 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                 <CardTitle>
                   {isRtl ? "الشعار المرفق (JPEG)" : "Supplied Logo Asset (JPEG)"}
                 </CardTitle>
-                <Badge variant="warning">{isRtl ? "قيد الاعتماد" : "Pending Approval"}</Badge>
+                <Badge variant="neutral">1024×1024</Badge>
               </div>
               <CardDescription>
-                <code>public/images/brand/robo-logo.jpg</code> · 1024×1024 · White background
+                <code>public/images/brand/robo-logo.jpg</code>
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="border-border-subtle flex items-center justify-center rounded-lg border bg-white p-4">
+              <div className="border-border bg-surface flex items-center justify-center rounded-lg border p-4">
                 <Image
                   src="/images/brand/robo-logo.jpg"
                   alt="Supplied ROBO logo asset"
@@ -90,11 +88,6 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                   className="h-auto w-60 object-contain"
                 />
               </div>
-              <p className="type-caption text-muted-foreground mt-3">
-                {isRtl
-                  ? "الأصول المفقودة: شعار SVG، نسخة PNG شفافة، نسخة أحادية اللون، نسخة للخلفيات الداكنة، وأيقونة الموقع Favicon."
-                  : "Missing assets: SVG vector, transparent PNG, monochrome mark, dark-surface variant, and favicons."}
-              </p>
             </CardContent>
           </Card>
 
@@ -102,24 +95,26 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle>
-                  {isRtl ? "العلامة النصية المؤقتة" : "Provisional UI Wordmark"}
-                </CardTitle>
-                <Badge variant="info">{isRtl ? "مؤقت" : "Provisional"}</Badge>
-              </div>
-              <CardDescription>
-                {isRtl
-                  ? "الشعار المقترح: تعلّم. ابنِ. ابتكر. نافِس."
-                  : "Proposed tagline: Learn. Build. Innovate. Compete."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="border-border-subtle bg-surface-secondary flex flex-col gap-4 rounded-lg border p-6">
-                <BrandWordmark showPlatformLabel />
-                <p className="type-body-sm text-foreground-secondary">
                   {isRtl
-                    ? "هوية هندسية تقنية حديثة توازن بين الاحترافية والابتكار الطلابي."
-                    : "Engineering-oriented, modern, and confident — built for a student robotics community."}
-                </p>
+                    ? "العلامة النصية على الأسطح الفاتحة والداكنة"
+                    : "Wordmark on Light & Dark Surfaces"}
+                </CardTitle>
+                <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+                  {isRtl ? "الألوان الرسمية" : "Official Palette"}
+                </Badge>
+              </div>
+              <CardDescription>Learn. Build. Innovate. Compete.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="border-border bg-surface flex items-center justify-between rounded-lg border p-4">
+                <BrandWordmark showPlatformLabel />
+                <Badge variant="accent">Light Surface</Badge>
+              </div>
+              <div className="border-brand-accent/35 bg-brand-primary text-text-inverse flex items-center justify-between rounded-lg border p-4">
+                <BrandWordmark showPlatformLabel inverse />
+                <span className="type-caption text-brand-accent font-semibold">
+                  Deep Navy #09264A
+                </span>
               </div>
             </CardContent>
           </Card>
@@ -128,91 +123,110 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
 
       <Separator />
 
-      {/* 2. Three Proposed Color Directions */}
+      {/* 2. Official Approved ROBO Color Palette */}
       <section aria-labelledby="section-palettes">
         <SectionHeader
           title={
             isRtl
-              ? "2. مقترحات الألوان الثلاثة (معاينة حية)"
-              : "2. Three Proposed Color Directions (Live Preview)"
+              ? "2. لوحة ألوان روبو الرسمية المعتمدة"
+              : "2. Official Approved ROBO Color Palette"
           }
           description={
             isRtl
-              ? "التبديل هنا يؤثر على هذه الصفحة فقط. التطبيق العام يبقى على الألوان المحايدة المؤقتة حتى الموافقة."
-              : "Switching directions scopes tokens to this showcase only. The global application stays on neutral provisional tokens until approval."
+              ? "الألوان الستة المعتمدة مع قيمها السداسية الدقيقة واستخداماتها الرسمية."
+              : "All six mandatory ROBO brand colors with exact HEX values, RGB equivalents, and primary usage."
           }
           actions={
-            <Button
-              variant={palette === "provisional" ? "primary" : "outline"}
-              size="sm"
-              onClick={() => onPaletteChange("provisional")}
-            >
-              {isRtl ? "المحايد المؤقت" : "Neutral Provisional"}
-            </Button>
+            <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
+              {isRtl ? "معتمدة ومفعّلة" : "Approved & Active"}
+            </Badge>
           }
         />
 
-        <Alert
-          variant="info"
-          className="mt-4"
-          title={isRtl ? "بوابة اعتماد الهوية" : "Brand Approval Gate"}
-        >
-          {isRtl
-            ? "اختر أي اتجاه أدناه لمقارنة كافة المكونات والأزرار والبطاقات والجداول مباشرة."
-            : "Click Preview on any direction below to evaluate all buttons, forms, cards, and tables live."}
-        </Alert>
-
         <Grid cols={3} gap="medium" className="mt-4">
-          {PALETTE_PROPOSALS.map((dirProposal) => {
-            const active = palette === dirProposal.id;
-            return (
-              <Card key={dirProposal.id} variant={active ? "highlighted" : "standard"}>
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle>{dirProposal.name}</CardTitle>
-                    {active ? (
-                      <Badge variant="success" icon={<CheckCircle2 className="h-3 w-3" />}>
-                        {isRtl ? "قيد المعاينة" : "Previewing"}
-                      </Badge>
-                    ) : null}
+          {OFFICIAL_ROBO_PALETTE.map((color) => (
+            <Card key={color.hex} className="overflow-hidden">
+              <div
+                className="border-border flex h-24 items-end justify-between border-b p-3"
+                style={{ backgroundColor: color.hex }}
+              >
+                <span
+                  className="rounded-sm px-2 py-0.5 font-mono text-xs font-semibold"
+                  style={{
+                    backgroundColor:
+                      color.hex === "#09264A" || color.hex === "#173B5D" ? "#FFFFFF" : "#09264A",
+                    color:
+                      color.hex === "#09264A" || color.hex === "#173B5D" ? "#09264A" : "#FFFFFF",
+                  }}
+                >
+                  {color.hex}
+                </span>
+              </div>
+              <CardHeader>
+                <CardTitle>{color.name}</CardTitle>
+                <CardDescription>
+                  <code>{color.token}</code> · rgb({color.rgb})
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="type-body-sm text-muted-foreground">{color.usage}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </Grid>
+
+        {/* Supporting UI tokens + Light/Dark Surface Contrast Verification */}
+        <Grid cols={2} gap="medium" className="mt-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>{isRtl ? "رموز الواجهة المساندة" : "Supporting UI Tokens"}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2.5">
+              {SUPPORTING_UI_TOKENS.map((t) => (
+                <div
+                  key={t.token}
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="border-border h-5 w-5 shrink-0 rounded-sm border"
+                      style={{ backgroundColor: t.hex }}
+                    />
+                    <span className="text-brand-primary font-medium">{t.name}</span>
                   </div>
-                  <CardDescription>{dirProposal.subtitle}</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4">
-                  <p className="type-body-sm text-foreground-secondary">{dirProposal.summary}</p>
-                  <div className="grid grid-cols-3 gap-1.5 xl:grid-cols-5">
-                    {dirProposal.swatches.slice(0, 15).map((sw) => (
-                      <div key={sw.token} className="flex min-w-0 flex-col items-center gap-1">
-                        <span
-                          className="border-border-subtle h-7 w-full rounded-sm border"
-                          style={{ backgroundColor: sw.hex }}
-                          title={`${sw.label}: ${sw.hex} (rgb ${sw.rgb})`}
-                        />
-                        <span className="text-muted-foreground max-w-full truncate font-mono text-[10px]">
-                          {sw.hex}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <Button
-                    variant={active ? "primary" : "outline"}
-                    size="sm"
-                    fullWidth
-                    leadingIcon={<Palette className="h-3.5 w-3.5" />}
-                    onClick={() => onPaletteChange(dirProposal.id)}
-                  >
-                    {active
-                      ? isRtl
-                        ? "معاينة نشطة"
-                        : "Active Preview"
-                      : isRtl
-                        ? "معاينة هذا الاتجاه"
-                        : "Preview Direction"}
-                  </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
+                  <code className="type-mono text-muted-foreground break-all">
+                    {t.hex} · {t.token}
+                  </code>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {isRtl ? "أمثلة الأسطح الفاتحة والداكنة" : "Light & Dark Surface Hierarchy"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2.5 text-sm">
+              <div className="border-border bg-surface text-brand-primary rounded-md border p-3">
+                White Surface (#FFFFFF) · Deep Navy Text (15.13:1)
+              </div>
+              <div className="border-border bg-surface-secondary text-brand-primary rounded-md border p-3">
+                Light Surface (#F3F7FA) · Deep Navy Text (14.05:1)
+              </div>
+              <div className="border-brand-accent/50 bg-surface-accent text-brand-primary rounded-md border p-3">
+                Cyan Tint (#DDF7FC) · Deep Navy Text (13.54:1)
+              </div>
+              <div className="border-brand-accent/40 bg-brand-primary text-text-inverse rounded-md border p-3">
+                Deep Navy (#09264A) · White Text (15.13:1) &{" "}
+                <span className="text-brand-accent font-semibold">ROBO Cyan Accent (6.91:1)</span>
+              </div>
+              <div className="bg-brand-secondary text-text-inverse rounded-md p-3">
+                Secondary Navy (#173B5D) · White Text (11.54:1)
+              </div>
+            </CardContent>
+          </Card>
         </Grid>
       </section>
 
@@ -222,7 +236,7 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
       <section aria-labelledby="section-typography">
         <SectionHeader
           title={isRtl ? "3. نظام الخطوط والتدرج الطباعي" : "3. Typography System (14-Level Scale)"}
-          description="Geist (Latin) · Noto Sans Arabic (Arabic) · Geist Mono (Technical). Arabic resets letter-spacing and increases line-height automatically."
+          description="Geist (Latin) · Noto Sans Arabic (Arabic) · Geist Mono (Technical). Unchanged typography hierarchy."
         />
         <Card className="mt-4">
           <CardContent className="divide-border-subtle divide-y pt-2">
@@ -232,10 +246,12 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                 className="flex flex-col gap-1.5 py-3.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
               >
                 <div className="flex shrink-0 items-center gap-2 sm:w-52">
-                  <span className="type-caption text-foreground font-semibold">{item.label}</span>
+                  <span className="type-caption text-brand-primary font-semibold">
+                    {item.label}
+                  </span>
                   <code className="type-mono text-muted-foreground text-[11px]">.{item.token}</code>
                 </div>
-                <p className={`${item.token} text-foreground flex-1`}>
+                <p className={`${item.token} text-brand-primary flex-1`}>
                   {isRtl ? item.sampleAr : item.sampleEn}
                 </p>
               </div>
@@ -267,7 +283,7 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                     {s.name} ({s.px})
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className={`bg-primary h-3 rounded-xs ${s.barClass}`} />
+                    <span className={`bg-brand-primary h-3 rounded-xs ${s.barClass}`} />
                     <code className="type-mono text-muted-foreground text-[11px]">{s.token}</code>
                   </div>
                 </div>
@@ -285,7 +301,7 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                   key={r.name}
                   className={`border-border bg-surface-secondary flex h-14 flex-col items-center justify-center border text-center ${r.cls}`}
                 >
-                  <span className="text-xs font-medium">{r.name}</span>
+                  <span className="text-brand-primary text-xs font-medium">{r.name}</span>
                   <span className="text-muted-foreground text-[10px]">{r.token}</span>
                 </div>
               ))}
@@ -301,7 +317,7 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
                 {SHADOW_TOKENS.map((sh) => (
                   <div
                     key={sh.name}
-                    className={`border-border-subtle bg-surface rounded-md border p-2.5 text-center text-xs ${sh.cls}`}
+                    className={`border-border bg-surface text-brand-primary rounded-md border p-2.5 text-center text-xs ${sh.cls}`}
                   >
                     {sh.name}
                   </div>
@@ -315,8 +331,6 @@ export function FoundationsSection({ dir, palette, onPaletteChange }: Foundation
           </Card>
         </Grid>
       </section>
-
-      <Container size="full" className="hidden" />
     </Stack>
   );
 }

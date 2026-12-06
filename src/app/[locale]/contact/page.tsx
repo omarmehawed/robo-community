@@ -72,7 +72,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
                   {channels.email ? (
                     <a
                       href={`mailto:${channels.email}`}
-                      className="text-foreground hover:text-accent inline-flex items-center gap-2"
+                      className="text-foreground hover:text-accent-text inline-flex items-center gap-2"
                     >
                       <Mail className="text-muted-foreground h-4 w-4" aria-hidden="true" />
                       <span>{channels.email}</span>
@@ -90,7 +90,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
                       href={social.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-foreground hover:text-accent inline-flex items-center gap-1.5"
+                      className="text-foreground hover:text-accent-text inline-flex items-center gap-1.5"
                     >
                       <span>{social.label}</span>
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

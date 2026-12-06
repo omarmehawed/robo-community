@@ -7,186 +7,87 @@ export const BREAKPOINTS = {
   "2xl": 1536,
 } as const;
 
-export type PaletteId = "provisional" | "direction-a" | "direction-b" | "direction-c";
-
-export interface PaletteSwatch {
-  token: string;
-  label: string;
+export interface OfficialBrandColor {
+  name: string;
   hex: string;
   rgb: string;
+  token: string;
+  usage: string;
 }
 
-export interface PaletteProposal {
-  id: Exclude<PaletteId, "provisional">;
-  name: string;
-  subtitle: string;
-  summary: string;
-  identityRationale: string;
-  strengths: readonly string[];
-  weaknesses: readonly string[];
-  swatches: readonly PaletteSwatch[];
-}
+/**
+ * Official Approved ROBO Brand Palette.
+ * These six hexadecimal values are mandatory and must not be modified.
+ */
+export const OFFICIAL_ROBO_PALETTE: readonly OfficialBrandColor[] = [
+  {
+    name: "Deep Navy",
+    hex: "#09264A",
+    rgb: "9, 38, 74",
+    token: "--color-brand-primary",
+    usage: "Primary brand color, headings, navigation, dark hero & footer surfaces, primary text",
+  },
+  {
+    name: "ROBO Cyan",
+    hex: "#08BFE5",
+    rgb: "8, 191, 229",
+    token: "--color-brand-accent",
+    usage: "Primary accent, CTA buttons, active indicators, highlights, focus rings",
+  },
+  {
+    name: "White",
+    hex: "#FFFFFF",
+    rgb: "255, 255, 255",
+    token: "--color-background",
+    usage: "Main content backgrounds, cards, form inputs, text on dark surfaces",
+  },
+  {
+    name: "Light Surface",
+    hex: "#F3F7FA",
+    rgb: "243, 247, 250",
+    token: "--color-surface-secondary",
+    usage: "Secondary backgrounds, alternating page sections, subtle surfaces",
+  },
+  {
+    name: "Secondary Navy",
+    hex: "#173B5D",
+    rgb: "23, 59, 93",
+    token: "--color-brand-secondary",
+    usage: "Secondary dark surfaces, secondary buttons, footer subdivisions, hover states",
+  },
+  {
+    name: "Cyan Tint",
+    hex: "#DDF7FC",
+    rgb: "221, 247, 252",
+    token: "--color-surface-accent",
+    usage: "Highlighted cards, soft accent backgrounds, icon badges, subtle emphasis",
+  },
+] as const;
 
-export const PALETTE_PROPOSALS: readonly PaletteProposal[] = [
+export const SUPPORTING_UI_TOKENS = [
   {
-    id: "direction-a",
-    name: "Direction A — Precision Circuit",
-    subtitle: "Logo-Native Deep Navy & Electric Signal Blue",
-    summary:
-      "Harmonizes directly with the supplied ROBO logo: deep robotics navy for structure and AA-verified electric signal blue for interactive focus.",
-    identityRationale:
-      "Carries the exact navy-and-cyan DNA of the ROBO wordmark into a disciplined engineering UI without neon fatigue.",
-    strengths: [
-      "Strongest visual continuity with the supplied ROBO logo.",
-      "High contrast on light surfaces (Navy #0B1F3A on #F8FAFC exceeds 15:1).",
-      "Feels authoritative for both public robotics showcases and dense internal workflows.",
-    ],
-    weaknesses: [
-      "Cool blue-heavy palette requires careful status-color separation from informational blue.",
-      "Bright cyan from the logo (#00D4FF) must stay decorative/dark-only to maintain WCAG AA.",
-    ],
-    swatches: [
-      { token: "--color-primary", label: "Primary", hex: "#0B1F3A", rgb: "11, 31, 58" },
-      { token: "--color-secondary", label: "Secondary", hex: "#E0F2FE", rgb: "224, 242, 254" },
-      { token: "--color-accent", label: "Accent", hex: "#0369A1", rgb: "3, 105, 161" },
-      { token: "--color-background", label: "Primary BG", hex: "#F8FAFC", rgb: "248, 250, 252" },
-      {
-        token: "--color-background-secondary",
-        label: "Secondary BG",
-        hex: "#EEF4FB",
-        rgb: "238, 244, 251",
-      },
-      { token: "--color-surface", label: "Surface", hex: "#FFFFFF", rgb: "255, 255, 255" },
-      {
-        token: "--color-surface-elevated",
-        label: "Elevated",
-        hex: "#FFFFFF",
-        rgb: "255, 255, 255",
-      },
-      { token: "--color-foreground", label: "Primary Text", hex: "#091529", rgb: "9, 21, 41" },
-      {
-        token: "--color-foreground-secondary",
-        label: "Secondary Text",
-        hex: "#2B4162",
-        rgb: "43, 65, 98",
-      },
-      {
-        token: "--color-muted-foreground",
-        label: "Muted Text",
-        hex: "#3F5574",
-        rgb: "63, 85, 116",
-      },
-      { token: "--color-border", label: "Border", hex: "#C5D6EA", rgb: "197, 214, 234" },
-      { token: "--color-success", label: "Success", hex: "#15803D", rgb: "21, 128, 61" },
-      { token: "--color-warning", label: "Warning", hex: "#B45309", rgb: "180, 83, 9" },
-      { token: "--color-danger", label: "Error", hex: "#BE123C", rgb: "190, 18, 60" },
-      { token: "--color-info", label: "Info", hex: "#0369A1", rgb: "3, 105, 161" },
-    ],
+    name: "Border",
+    hex: "#DCE6ED",
+    token: "--color-border",
+    usage: "Card borders, dividers, subtle structural separation",
   },
   {
-    id: "direction-b",
-    name: "Direction B — Lab Graphite & Signal Teal",
-    subtitle: "Hardware Engineering Studio",
-    summary:
-      "Neutral carbon graphite paired with technical signal teal for a calm, high-legibility hardware laboratory aesthetic.",
-    identityRationale:
-      "Evokes oscilloscopes, clean-room hardware benches, and modern developer tools where data and prototypes take center stage.",
-    strengths: [
-      "Maximum neutrality for photography, hardware builds, and charts.",
-      "Signal teal (#0F766E) separates cleanly from info blue and danger red.",
-      "Timeless, low visual fatigue during long dashboard sessions.",
-    ],
-    weaknesses: [
-      "Less directly tied to the electric blue in the supplied ROBO logo.",
-      "Can feel understated on public recruitment pages without strong photography.",
-    ],
-    swatches: [
-      { token: "--color-primary", label: "Primary", hex: "#111827", rgb: "17, 24, 39" },
-      { token: "--color-secondary", label: "Secondary", hex: "#CCFBF1", rgb: "204, 251, 241" },
-      { token: "--color-accent", label: "Accent", hex: "#0F766E", rgb: "15, 118, 110" },
-      { token: "--color-background", label: "Primary BG", hex: "#FAFAFA", rgb: "250, 250, 250" },
-      {
-        token: "--color-background-secondary",
-        label: "Secondary BG",
-        hex: "#F2F4F5",
-        rgb: "242, 244, 245",
-      },
-      { token: "--color-surface", label: "Surface", hex: "#FFFFFF", rgb: "255, 255, 255" },
-      {
-        token: "--color-surface-elevated",
-        label: "Elevated",
-        hex: "#FFFFFF",
-        rgb: "255, 255, 255",
-      },
-      { token: "--color-foreground", label: "Primary Text", hex: "#111827", rgb: "17, 24, 39" },
-      {
-        token: "--color-foreground-secondary",
-        label: "Secondary Text",
-        hex: "#374151",
-        rgb: "55, 65, 81",
-      },
-      { token: "--color-muted-foreground", label: "Muted Text", hex: "#4B5563", rgb: "75, 85, 99" },
-      { token: "--color-border", label: "Border", hex: "#D1D5DB", rgb: "209, 213, 219" },
-      { token: "--color-success", label: "Success", hex: "#15803D", rgb: "21, 128, 61" },
-      { token: "--color-warning", label: "Warning", hex: "#B45309", rgb: "180, 83, 9" },
-      { token: "--color-danger", label: "Error", hex: "#B91C1C", rgb: "185, 28, 28" },
-      { token: "--color-info", label: "Info", hex: "#1D4ED8", rgb: "29, 78, 216" },
-    ],
+    name: "Interactive Cyan Hover",
+    hex: "#079FC1",
+    token: "--color-interactive-primary-hover",
+    usage: "Primary CTA hover state (4.86:1 contrast with Deep Navy text)",
   },
   {
-    id: "direction-c",
-    name: "Direction C — Cobalt Blueprint & Amber Lab",
-    subtitle: "Industrial Robotics & Competition Energy",
-    summary:
-      "Vibrant engineering blueprint cobalt paired with deep ink neutrals and high-visibility hardware amber accents.",
-    identityRationale:
-      "Balances engineering schematics (cobalt) with physical robotics energy (amber safety/competition accents) suited to a student competition community.",
-    strengths: [
-      "High visual energy and unmistakable CTAs for recruitment and competitions.",
-      "Warm amber accent creates clear contrast against cool cobalt structure.",
-      "Distinctive compared to monochrome SaaS dashboards.",
-    ],
-    weaknesses: [
-      "Amber accent must be used sparingly so it is not confused with warning states.",
-      "Brighter primary cobalt feels slightly more energetic and less quiet than Navy or Graphite.",
-    ],
-    swatches: [
-      { token: "--color-primary", label: "Primary", hex: "#1D4ED8", rgb: "29, 78, 216" },
-      { token: "--color-secondary", label: "Secondary", hex: "#E2E8F0", rgb: "226, 232, 240" },
-      { token: "--color-accent", label: "Accent", hex: "#B45309", rgb: "180, 83, 9" },
-      { token: "--color-background", label: "Primary BG", hex: "#F8FAFC", rgb: "248, 250, 252" },
-      {
-        token: "--color-background-secondary",
-        label: "Secondary BG",
-        hex: "#EFF4FF",
-        rgb: "239, 244, 255",
-      },
-      { token: "--color-surface", label: "Surface", hex: "#FFFFFF", rgb: "255, 255, 255" },
-      {
-        token: "--color-surface-elevated",
-        label: "Elevated",
-        hex: "#FFFFFF",
-        rgb: "255, 255, 255",
-      },
-      { token: "--color-foreground", label: "Primary Text", hex: "#0F172A", rgb: "15, 23, 42" },
-      {
-        token: "--color-foreground-secondary",
-        label: "Secondary Text",
-        hex: "#334155",
-        rgb: "51, 65, 85",
-      },
-      {
-        token: "--color-muted-foreground",
-        label: "Muted Text",
-        hex: "#475569",
-        rgb: "71, 85, 105",
-      },
-      { token: "--color-border", label: "Border", hex: "#CBD5E1", rgb: "203, 213, 225" },
-      { token: "--color-success", label: "Success", hex: "#15803D", rgb: "21, 128, 61" },
-      { token: "--color-warning", label: "Warning", hex: "#B45309", rgb: "180, 83, 9" },
-      { token: "--color-danger", label: "Error", hex: "#B91C1C", rgb: "185, 28, 28" },
-      { token: "--color-info", label: "Info", hex: "#0369A1", rgb: "3, 105, 161" },
-    ],
+    name: "Cyan Text (Light Surface)",
+    hex: "#077E9B",
+    token: "--color-accent-text",
+    usage: "AA-compliant cyan text links & overlines on white surfaces (4.70:1)",
+  },
+  {
+    name: "Muted Text",
+    hex: "#47627D",
+    token: "--color-muted-foreground",
+    usage: "Supporting copy & metadata on white/light surfaces (6.34:1 / 5.89:1)",
   },
 ] as const;
 
@@ -261,8 +162,8 @@ export const TYPOGRAPHY_SCALE = [
   {
     token: "type-overline",
     label: "Overline",
-    sampleEn: "PHASE 2 · DESIGN SYSTEM",
-    sampleAr: "المرحلة الثانية · نظام التصميم",
+    sampleEn: "ROBO ECOSYSTEM · DESIGN SYSTEM",
+    sampleAr: "منظومة روبو · نظام التصميم",
   },
   {
     token: "type-label",

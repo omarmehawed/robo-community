@@ -2,20 +2,23 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "@/lib/utilities";
 
-const cardVariants = cva("rounded-lg border bg-surface text-foreground transition-shadow", {
-  variants: {
-    variant: {
-      standard: "border-border-subtle shadow-card",
-      interactive:
-        "border-border-subtle shadow-card cursor-pointer hover:border-border hover:shadow-elevated",
-      highlighted: "border-accent/40 bg-surface-secondary shadow-card",
-      flat: "border-border-subtle shadow-none",
+const cardVariants = cva(
+  "rounded-lg border bg-surface text-foreground transition-all duration-150",
+  {
+    variants: {
+      variant: {
+        standard: "border-border shadow-card",
+        interactive:
+          "border-border shadow-card cursor-pointer hover:border-brand-accent hover:shadow-elevated",
+        highlighted: "border-brand-accent/50 bg-surface-accent shadow-card",
+        flat: "border-border shadow-none",
+      },
+    },
+    defaultVariants: {
+      variant: "standard",
     },
   },
-  defaultVariants: {
-    variant: "standard",
-  },
-});
+);
 
 export interface CardProps
   extends HTMLAttributes<HTMLDivElement>, VariantProps<typeof cardVariants> {}
@@ -29,7 +32,7 @@ export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElemen
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn("type-h3 text-foreground", className)} {...props} />;
+  return <h3 className={cn("type-h3 text-brand-primary", className)} {...props} />;
 }
 
 export function CardDescription({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
@@ -60,19 +63,16 @@ export interface StatCardProps {
   className?: string;
 }
 
-/**
- * Generic metric/statistics card primitive (no business-specific domain data).
- */
 export function StatCard({ label, value, helper, icon, className }: StatCardProps) {
   return (
     <Card className={cn("p-5", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <span className="type-caption text-muted-foreground font-medium">{label}</span>
-          <span className="type-h2 text-foreground font-semibold tabular-nums">{value}</span>
+          <span className="type-h2 text-brand-primary font-semibold tabular-nums">{value}</span>
         </div>
         {icon ? (
-          <span className="bg-surface-secondary text-foreground-secondary flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
+          <span className="bg-surface-accent text-brand-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
             {icon}
           </span>
         ) : null}

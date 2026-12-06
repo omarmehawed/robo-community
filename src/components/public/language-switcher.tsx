@@ -11,6 +11,7 @@ export interface LanguageSwitcherProps {
   locale: Locale;
   ariaLabel: string;
   compact?: boolean;
+  inverse?: boolean;
   onSelect?: () => void;
   className?: string;
 }
@@ -19,6 +20,7 @@ function LanguageSwitcherInner({
   locale,
   ariaLabel,
   compact = false,
+  inverse = false,
   onSelect,
   className,
 }: LanguageSwitcherProps) {
@@ -38,12 +40,18 @@ function LanguageSwitcherInner({
       {...(onSelect ? { onClick: onSelect } : {})}
       data-testid="language-switcher"
       className={cn(
-        "border-border-subtle bg-surface text-foreground hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+        inverse
+          ? "border-brand-accent/40 bg-brand-secondary text-text-inverse hover:border-brand-accent hover:text-brand-accent"
+          : "border-border bg-surface text-brand-primary hover:border-brand-accent hover:bg-surface-secondary",
         compact && "px-2 py-1",
         className,
       )}
     >
-      <Languages className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Languages
+        className={cn("h-3.5 w-3.5 shrink-0", inverse ? "text-brand-accent" : "text-accent-text")}
+        aria-hidden="true"
+      />
       <span>{label}</span>
     </Link>
   );
@@ -62,11 +70,20 @@ export function LanguageSwitcher(props: LanguageSwitcherProps) {
           hrefLang={targetLocale}
           aria-label={`${props.ariaLabel}: ${label}`}
           className={cn(
-            "border-border-subtle bg-surface text-foreground inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium",
+            "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium",
+            props.inverse
+              ? "border-brand-accent/40 bg-brand-secondary text-text-inverse"
+              : "border-border bg-surface text-brand-primary",
             props.className,
           )}
         >
-          <Languages className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Languages
+            className={cn(
+              "h-3.5 w-3.5 shrink-0",
+              props.inverse ? "text-brand-accent" : "text-accent-text",
+            )}
+            aria-hidden="true"
+          />
           <span>{label}</span>
         </Link>
       }

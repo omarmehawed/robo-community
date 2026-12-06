@@ -210,7 +210,7 @@ export function ContactForm({ locale, copy }: ContactFormProps) {
         </div>
         <Link
           href={`/${locale}/privacy`}
-          className="type-caption text-accent w-fit underline-offset-4 hover:underline"
+          className="type-caption text-accent-text w-fit underline-offset-4 hover:underline"
         >
           {copy.privacyLink}
         </Link>

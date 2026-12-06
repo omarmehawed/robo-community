@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE_PROPOSALS, TYPOGRAPHY_SCALE } from "@/config/design-system";
+import {
+  OFFICIAL_ROBO_PALETTE,
+  SUPPORTING_UI_TOKENS,
+  TYPOGRAPHY_SCALE,
+} from "@/config/design-system";
 import { cn } from "@/lib/utilities";
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -26,50 +30,50 @@ function contrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-describe("Design System tokens & WCAG 2.2 AA contrast", () => {
+describe("Official ROBO Brand Palette & WCAG 2.2 AA Contrast", () => {
   it("merges Tailwind classes cleanly with cn()", () => {
     expect(cn("px-2 py-2", "px-4", false && "hidden")).toBe("py-2 px-4");
   });
 
-  it("defines 3 distinct color directions with 15 swatches each", () => {
-    expect(PALETTE_PROPOSALS).toHaveLength(3);
-    const primaries = new Set(
-      PALETTE_PROPOSALS.map((p) => p.swatches.find((s) => s.token === "--color-primary")?.hex),
-    );
-    expect(primaries.size).toBe(3);
-
-    for (const proposal of PALETTE_PROPOSALS) {
-      expect(proposal.swatches).toHaveLength(15);
-      for (const swatch of proposal.swatches) {
-        expect(swatch.hex).toMatch(/^#[0-9A-F]{6}$/i);
-      }
-    }
+  it("contains all 6 mandatory official ROBO hex codes verbatim", () => {
+    expect(OFFICIAL_ROBO_PALETTE).toHaveLength(6);
+    const hexes = OFFICIAL_ROBO_PALETTE.map((c) => c.hex);
+    expect(hexes).toEqual([
+      "#09264A", // Deep Navy
+      "#08BFE5", // ROBO Cyan
+      "#FFFFFF", // White
+      "#F3F7FA", // Light Surface
+      "#173B5D", // Secondary Navy
+      "#DDF7FC", // Cyan Tint
+    ]);
   });
 
-  it("meets WCAG 2.2 AA contrast (>= 4.5:1) for text & interactive surfaces in all 3 directions", () => {
-    for (const proposal of PALETTE_PROPOSALS) {
-      const getHex = (token: string) => proposal.swatches.find((s) => s.token === token)!.hex;
+  it("meets WCAG 2.2 AA contrast (>= 4.5:1) across all approved text and surface pairings", () => {
+    const deepNavy = "#09264A";
+    const roboCyan = "#08BFE5";
+    const white = "#FFFFFF";
+    const lightSurface = "#F3F7FA";
+    const secondaryNavy = "#173B5D";
+    const cyanTint = "#DDF7FC";
 
-      const surface = getHex("--color-surface");
-      const bg = getHex("--color-background");
+    const cyanHover = SUPPORTING_UI_TOKENS.find(
+      (t) => t.token === "--color-interactive-primary-hover",
+    )!.hex;
+    const cyanText = SUPPORTING_UI_TOKENS.find((t) => t.token === "--color-accent-text")!.hex;
+    const muted = SUPPORTING_UI_TOKENS.find((t) => t.token === "--color-muted-foreground")!.hex;
 
-      // Primary, secondary, and muted text on surface & background
-      expect(contrastRatio(getHex("--color-foreground"), bg)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-foreground-secondary"), surface)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrastRatio(getHex("--color-muted-foreground"), surface)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-
-      // White text on primary, accent, and status buttons/badges
-      expect(contrastRatio(getHex("--color-primary"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-accent"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-success"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-warning"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-danger"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(getHex("--color-info"), "#FFFFFF")).toBeGreaterThanOrEqual(4.5);
-    }
+    expect(contrastRatio(white, deepNavy)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(white, secondaryNavy)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(deepNavy, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(deepNavy, lightSurface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(deepNavy, cyanTint)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(deepNavy, roboCyan)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(deepNavy, cyanHover)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(roboCyan, deepNavy)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(roboCyan, secondaryNavy)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(cyanText, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, white)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(muted, lightSurface)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("defines all 14 typography levels with English and Arabic samples", () => {

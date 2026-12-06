@@ -44,10 +44,10 @@ export function CommitteeCard({ committee, locale, ctaLabel }: CommitteeCardProp
     <Card variant="interactive" className="flex h-full flex-col">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <span className="border-border-subtle bg-surface-secondary text-foreground flex h-9 w-9 items-center justify-center rounded-md border">
-            <IconComponent className="h-4.5 w-4.5" aria-hidden="true" />
+          <span className="border-brand-accent/35 bg-surface-accent text-brand-primary flex h-10 w-10 items-center justify-center rounded-lg border">
+            <IconComponent className="h-5 w-5" aria-hidden="true" />
           </span>
-          <Badge variant="neutral">{committee.abbreviation}</Badge>
+          <Badge variant="accent">{committee.abbreviation}</Badge>
         </div>
         <CardTitle className="mt-2">{committee.name[locale]}</CardTitle>
       </CardHeader>

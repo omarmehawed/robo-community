@@ -1,21 +1,20 @@
 import { expect, test } from "@playwright/test";
 
-// Runs against a dev server (PLAYWRIGHT_DEV_URL) to verify the dev-only /design-system showcase.
 const devUrl = process.env.PLAYWRIGHT_DEV_URL;
 
-test.describe("Design System Showcase (Dev Mode — RTL/LTR, Responsive & A11y)", () => {
+test.describe("Design System Showcase (Dev Mode — Official Palette, RTL/LTR & Responsive)", () => {
   test.skip(!devUrl, "Set PLAYWRIGHT_DEV_URL to run dev showcase verification.");
 
-  test("switches palettes scoped to showcase only, toggles LTR/RTL, and handles Dialog keyboard nav", async ({
+  test("renders all 6 official ROBO hex codes, toggles LTR/RTL, and handles Dialog keyboard nav", async ({
     page,
   }) => {
     await page.goto(`${devUrl}/design-system`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Design System Showcase");
 
-    // Palette preview affects only #top, not <html>
-    await page.getByRole("button", { name: "Dir A" }).click();
-    await expect(page.locator("#top")).toHaveAttribute("data-palette-preview", "direction-a");
-    await expect(page.locator("html")).not.toHaveAttribute("data-palette-preview", /.+/);
+    // Verify all 6 mandatory official hex values are displayed
+    for (const hex of ["#09264A", "#08BFE5", "#FFFFFF", "#F3F7FA", "#173B5D", "#DDF7FC"]) {
+      await expect(page.getByText(hex, { exact: false }).first()).toBeVisible();
+    }
 
     // Switch to Arabic RTL
     await page.getByTestId("toggle-direction").click();

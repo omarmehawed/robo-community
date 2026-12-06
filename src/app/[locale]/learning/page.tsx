@@ -37,7 +37,7 @@ export default async function LearningComingSoonPage({ params }: LearningComingS
     <Container size="narrow" className="py-16">
       <Card className="p-8 text-center sm:p-12">
         <CardContent className="flex flex-col items-center gap-4 p-0">
-          <span className="border-border-subtle bg-surface-secondary text-foreground flex h-12 w-12 items-center justify-center rounded-full border">
+          <span className="border-brand-accent/40 bg-surface-accent text-brand-primary flex h-12 w-12 items-center justify-center rounded-full border">
             <BookOpen className="h-5 w-5" aria-hidden="true" />
           </span>
           <Badge variant="info">{copy.brand.comingSoonBadge}</Badge>

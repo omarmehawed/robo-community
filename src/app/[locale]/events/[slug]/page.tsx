@@ -113,7 +113,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
                 <Badge variant="neutral">{committee.abbreviation}</Badge>
                 <Link
                   href={`/${locale}/committees/${committee.slug}`}
-                  className="text-accent text-sm font-medium hover:underline"
+                  className="text-accent-text text-sm font-medium hover:underline"
                 >
                   {committee.name[locale]}
                 </Link>

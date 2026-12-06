@@ -54,10 +54,10 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
   };
 
   return (
-    <header className="border-border-subtle bg-surface/95 sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
+    <header className="border-border bg-surface/95 sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
       <a
         href="#main-content"
-        className="focus:bg-primary focus:text-primary-foreground sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-[var(--z-toast)] focus:rounded-md focus:px-3 focus:py-2 focus:text-xs focus:font-medium"
+        className="focus:bg-interactive-primary focus:text-brand-primary sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-[var(--z-toast)] focus:rounded-md focus:px-3 focus:py-2 focus:text-xs focus:font-semibold"
       >
         {copy.nav.skipToContent}
       </a>
@@ -72,7 +72,7 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
           <BrandWordmark showPlatformLabel />
         </Link>
 
-        {/* Desktop Primary Navigation (8 core destinations) */}
+        {/* Desktop Primary Navigation */}
         <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
           {primaryItems.map((item) => {
             const active = isActive(item.href, item.exact);
@@ -82,10 +82,10 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
+                  "relative rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors",
                   active
-                    ? "bg-secondary text-secondary-foreground"
-                    : "text-foreground-secondary hover:bg-muted hover:text-foreground",
+                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-2 after:-bottom-0.5 after:h-0.5 after:rounded-full"
+                    : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
                 )}
               >
                 {item.label}
@@ -94,7 +94,7 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
           })}
         </nav>
 
-        {/* Desktop Actions (Language Switcher + Join CTA; no Login link in Phase 3) */}
+        {/* Desktop Actions */}
         <div className="hidden items-center gap-2 xl:flex">
           <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
           <Button asChild size="sm" variant="primary">
@@ -136,8 +136,8 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                       className={cn(
                         "rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
                         active
-                          ? "bg-secondary text-secondary-foreground"
-                          : "text-foreground-secondary hover:bg-muted hover:text-foreground",
+                          ? "border-brand-accent bg-surface-accent text-brand-primary border-s-2 font-semibold"
+                          : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
                       )}
                     >
                       {item.label}
@@ -158,8 +158,8 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                       className={cn(
                         "rounded-md px-3 py-2 text-sm font-medium transition-colors",
                         active
-                          ? "bg-secondary text-secondary-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                          ? "border-brand-accent bg-surface-accent text-brand-primary border-s-2 font-semibold"
+                          : "text-muted-foreground hover:bg-surface-secondary hover:text-brand-primary",
                       )}
                     >
                       {item.label}
