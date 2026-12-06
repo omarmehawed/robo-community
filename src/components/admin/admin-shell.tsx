@@ -295,7 +295,7 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
   );
 
   return (
-    <div className="bg-surface-secondary flex min-h-[calc(100dvh-4.5rem)] w-full">
+    <div className="bg-surface-secondary flex min-h-dvh w-full">
       {/* Desktop Persistent Sidebar */}
       <aside className="border-brand-accent/25 bg-brand-primary text-text-inverse hidden w-68 shrink-0 border-e lg:block">
         {renderNavContent()}

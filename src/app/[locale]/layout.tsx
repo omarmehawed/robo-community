@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { type ReactNode } from "react";
-import { JsonLd, PublicFooter, PublicHeader, PublicProviders } from "@/components/public";
+import { JsonLd, PublicProviders } from "@/components/public";
 import { siteConfig } from "@/config/site";
 import { getPublicCopy } from "@/content/public";
 import { getTextDirection, isSupportedLocale, SUPPORTED_LOCALES } from "@/i18n";
@@ -47,7 +47,6 @@ export default async function LocaleRootLayout({ children, params }: LocaleLayou
 
   const dir = getTextDirection(locale);
   const copy = getPublicCopy(locale);
-  const copyrightYear = new Date().getUTCFullYear();
   const baseUrl = getBaseUrl().replace(/\/$/, "");
 
   const organizationSchema = {
@@ -72,13 +71,7 @@ export default async function LocaleRootLayout({ children, params }: LocaleLayou
       <body className="bg-background text-foreground flex min-h-dvh flex-col font-sans antialiased">
         <JsonLd data={organizationSchema} />
         <JsonLd data={websiteSchema} />
-        <PublicProviders dir={dir}>
-          <PublicHeader locale={locale} copy={copy} />
-          <main id="main-content" className="flex-1">
-            {children}
-          </main>
-          <PublicFooter locale={locale} copy={copy} copyrightYear={copyrightYear} />
-        </PublicProviders>
+        <PublicProviders dir={dir}>{children}</PublicProviders>
       </body>
     </html>
   );
