@@ -8,15 +8,37 @@ import { Badge, Button, Card, CardContent } from "@/components/ui";
 import { getCommitteeBySlug, getPublicCopy, getPublishedEventBySlug } from "@/content/public";
 import { formatDate, isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata, getBaseUrl } from "@/lib/seo/metadata";
+import { getPublicPublishedEventBySlugFromDb } from "@/modules/events-server";
+
+export const dynamic = "force-dynamic";
 
 interface EventDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;
 }
 
+async function resolvePublicEvent(slug: string) {
+  const dbEvent = await getPublicPublishedEventBySlugFromDb(slug);
+  if (dbEvent) {
+    const now = new Date();
+    return {
+      slug: dbEvent.slug,
+      status: (dbEvent.startsAt >= now ? "upcoming" : "completed") as "upcoming" | "completed",
+      dateIso: dbEvent.startsAt.toISOString(),
+      title: { en: dbEvent.titleEn, ar: dbEvent.titleAr },
+      summary: { en: dbEvent.shortDescriptionEn, ar: dbEvent.shortDescriptionAr },
+      description: { en: dbEvent.descriptionEn, ar: dbEvent.descriptionAr },
+      location: { en: dbEvent.locationEn, ar: dbEvent.locationAr },
+      format: { en: dbEvent.format, ar: dbEvent.format },
+      committeeSlug: undefined as string | undefined,
+    };
+  }
+  return getPublishedEventBySlug(slug) ?? null;
+}
+
 export async function generateMetadata({ params }: EventDetailPageProps): Promise<Metadata> {
   const { locale, slug } = await params;
   if (!isSupportedLocale(locale)) return {};
-  const event = getPublishedEventBySlug(slug);
+  const event = await resolvePublicEvent(slug);
   if (!event) return {};
 
   return buildPublicMetadata({
@@ -33,7 +55,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
     notFound();
   }
 
-  const event = getPublishedEventBySlug(slug);
+  const event = await resolvePublicEvent(slug);
   if (!event) {
     notFound();
   }

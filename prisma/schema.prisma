@@ -73,6 +73,173 @@ enum LeadershipPosition {
   @@map("leadership_position")
 }
 
+// Phase 7 — Recruitment
+enum RecruitmentCycleStatus {
+  DRAFT
+  SCHEDULED
+  OPEN
+  CLOSED
+  COMPLETED
+  CANCELLED
+
+  @@map("recruitment_cycle_status")
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+
+  @@map("application_status")
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+
+  @@map("interview_status")
+}
+
+// Phase 8 — Points, Ranks & Achievements
+enum PointTransactionType {
+  AWARD
+  CORRECTION
+
+  @@map("point_transaction_type")
+}
+
+enum PointSource {
+  TASK
+  TRAINING
+  COMPETITION
+  COMPETITION_WIN
+  ACTIVITY
+  CORRECTION
+
+  @@map("point_source")
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("approval_status")
+}
+
+enum RankKey {
+  ROOKIE
+  ENGINEER
+  INNOVATOR
+
+  @@map("rank_key")
+}
+
+enum AchievementCategory {
+  TECHNICAL
+  COMPETITION
+  TRAINING
+  COMMUNITY
+  ORGANIZATIONAL
+
+  @@map("achievement_category")
+}
+
+// Phase 9 — Tasks
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("task_priority")
+}
+
+enum TaskStatus {
+  DRAFT
+  OPEN
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  COMPLETED
+  REJECTED
+  CANCELLED
+
+  @@map("task_status")
+}
+
+enum SubmissionReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+
+  @@map("submission_review_status")
+}
+
+// Phase 10 — Events & Attendance
+enum EventFormat {
+  PHYSICAL
+  ONLINE
+  HYBRID
+
+  @@map("event_format")
+}
+
+enum EventStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  ONGOING
+  COMPLETED
+  CANCELLED
+
+  @@map("event_status")
+}
+
+enum EventRegistrationMode {
+  OPEN
+  RESTRICTED
+  INTERNAL_ONLY
+  DISABLED
+
+  @@map("event_registration_mode")
+}
+
+enum RegistrationStatus {
+  REGISTERED
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("registration_status")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+
+  @@map("attendance_status")
+}
+
+enum AttendanceMethod {
+  MANUAL
+  ORGANIZER_CHECKIN
+
+  @@map("attendance_method")
+}
+
 model ContactSubmission {
   id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name              String                  @db.VarChar(120)
@@ -395,4 +562,347 @@ model MembershipStatusHistory {
 
   @@index([memberId, createdAt])
   @@map("membership_status_history")
+}
+
+// ============================================================================
+// PHASE 7 — RECRUITMENT MANAGEMENT
+// ============================================================================
+
+model RecruitmentCycle {
+  id                       String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                     String                 @unique @db.VarChar(80)
+  titleEn                  String                 @map("title_en") @db.VarChar(160)
+  titleAr                  String                 @map("title_ar") @db.VarChar(160)
+  descriptionEn            String                 @map("description_en") @db.Text
+  descriptionAr            String                 @map("description_ar") @db.Text
+  opensAt                  DateTime               @map("opens_at") @db.Timestamptz(3)
+  closesAt                 DateTime               @map("closes_at") @db.Timestamptz(3)
+  status                   RecruitmentCycleStatus @default(DRAFT)
+  availableCommitteeSlugs  Json                   @map("available_committee_slugs")
+  evaluationCriteriaConfig Json?                  @map("evaluation_criteria_config")
+  publicInfoEn             String?                @map("public_info_en") @db.Text
+  publicInfoAr             String?                @map("public_info_ar") @db.Text
+  internalNotes            String?                @map("internal_notes") @db.Text
+  createdById              String?                @map("created_by_id") @db.Uuid
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  applications RecruitmentApplication[]
+
+  @@index([status, opensAt, closesAt])
+  @@map("recruitment_cycles")
+}
+
+model RecruitmentApplication {
+  id                   String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cycleId              String            @map("cycle_id") @db.Uuid
+  applicantFullName    String            @map("applicant_full_name") @db.VarChar(120)
+  applicantEmail       String            @map("applicant_email") @db.VarChar(254)
+  applicantPhone       String            @map("applicant_phone") @db.VarChar(32)
+  universityName       String?           @map("university_name") @db.VarChar(140)
+  academicYear         String?           @map("academic_year") @db.VarChar(64)
+  preferredCommitteeId String            @map("preferred_committee_id") @db.Uuid
+  experience           String?           @db.Text
+  skills               String?           @db.Text
+  motivation           String            @db.Text
+  consentAcceptedAt    DateTime          @map("consent_accepted_at") @db.Timestamptz(3)
+  status               ApplicationStatus @default(SUBMITTED)
+  assignedReviewerId   String?           @map("assigned_reviewer_id") @db.Uuid
+  decisionById         String?           @map("decision_by_id") @db.Uuid
+  decisionAt           DateTime?         @map("decision_at") @db.Timestamptz(3)
+  decisionNotes        String?           @map("decision_notes") @db.Text
+  onboardedMemberId    String?           @unique @map("onboarded_member_id") @db.Uuid
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cycle         RecruitmentCycle           @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  evaluations   ApplicationEvaluation[]
+  interviews    ApplicationInterview[]
+  statusHistory ApplicationStatusHistory[]
+
+  @@index([cycleId, status])
+  @@index([preferredCommitteeId])
+  @@map("recruitment_applications")
+}
+
+model ApplicationEvaluation {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId     String   @map("application_id") @db.Uuid
+  reviewerUserId    String   @map("reviewer_user_id") @db.Uuid
+  criteriaRatings   Json     @map("criteria_ratings")
+  privateNotes      String?  @map("private_notes") @db.Text
+  overallAssessment String   @map("overall_assessment") @db.VarChar(64)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@map("application_evaluations")
+}
+
+model ApplicationInterview {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId     String          @map("application_id") @db.Uuid
+  scheduledAt       DateTime        @map("scheduled_at") @db.Timestamptz(3)
+  locationOrMeeting String          @map("location_or_meeting") @db.VarChar(250)
+  interviewerUserId String?         @map("interviewer_user_id") @db.Uuid
+  status            InterviewStatus @default(SCHEDULED)
+  privateNotes      String?         @map("private_notes") @db.Text
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, scheduledAt])
+  @@map("application_interviews")
+}
+
+model ApplicationStatusHistory {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId  String             @map("application_id") @db.Uuid
+  previousStatus ApplicationStatus? @map("previous_status")
+  newStatus      ApplicationStatus  @map("new_status")
+  changedById    String?            @map("changed_by_id") @db.Uuid
+  note           String?            @db.Text
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("application_status_history")
+}
+
+// ============================================================================
+// PHASE 8 — POINTS, RANKS & ACHIEVEMENTS
+// ============================================================================
+
+model PointTransaction {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId             String               @map("member_id") @db.Uuid
+  amount               Int
+  type                 PointTransactionType @default(AWARD)
+  source               PointSource
+  sourceRefKey         String?              @map("source_ref_key") @db.VarChar(160)
+  reason               String               @db.Text
+  status               ApprovalStatus       @default(PENDING)
+  createdById          String?              @map("created_by_id") @db.Uuid
+  reviewedById         String?              @map("reviewed_by_id") @db.Uuid
+  reviewedAt           DateTime?            @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote           String?              @map("review_note") @db.Text
+  relatedTransactionId String?              @map("related_transaction_id") @db.Uuid
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([memberId, source, sourceRefKey])
+  @@index([memberId, status])
+  @@index([status, createdAt])
+  @@map("point_transactions")
+}
+
+model RankDefinition {
+  id                       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                      RankKey  @unique
+  sortOrder                Int      @map("sort_order")
+  nameEn                   String   @map("name_en") @db.VarChar(80)
+  nameAr                   String   @map("name_ar") @db.VarChar(80)
+  descriptionEn            String   @map("description_en") @db.Text
+  descriptionAr            String   @map("description_ar") @db.Text
+  minApprovedPoints        Int?     @map("min_approved_points")
+  requiredAchievementCount Int?     @map("required_achievement_count")
+  autoPromotionEnabled     Boolean  @default(false) @map("auto_promotion_enabled")
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("rank_definitions")
+}
+
+model MemberRankHistory {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId    String    @map("member_id") @db.Uuid
+  rankKey     RankKey   @map("rank_key")
+  awardedById String?   @map("awarded_by_id") @db.Uuid
+  reason      String?   @db.Text
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  @@index([memberId, endedAt])
+  @@map("member_rank_history")
+}
+
+model Achievement {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  titleEn        String              @map("title_en") @db.VarChar(160)
+  titleAr        String              @map("title_ar") @db.VarChar(160)
+  descriptionEn  String              @map("description_en") @db.Text
+  descriptionAr  String              @map("description_ar") @db.Text
+  category       AchievementCategory
+  memberId       String?             @map("member_id") @db.Uuid
+  committeeId    String?             @map("committee_id") @db.Uuid
+  achievedAt     DateTime            @map("achieved_at") @db.Timestamptz(3)
+  evidenceUrl    String?             @map("evidence_url") @db.Text
+  approvalStatus ApprovalStatus      @default(PENDING) @map("approval_status")
+  isPublic       Boolean             @default(false) @map("is_public")
+  approvedById   String?             @map("approved_by_id") @db.Uuid
+  approvedAt     DateTime?           @map("approved_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([approvalStatus, isPublic])
+  @@index([memberId])
+  @@map("achievements")
+}
+
+// ============================================================================
+// PHASE 9 — TASKS MANAGEMENT
+// ============================================================================
+
+model Task {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title          String       @db.VarChar(180)
+  description    String       @db.Text
+  instructions   String?      @db.Text
+  category       String       @db.VarChar(64)
+  priority       TaskPriority @default(MEDIUM)
+  committeeId    String?      @map("committee_id") @db.Uuid
+  createdById    String?      @map("created_by_id") @db.Uuid
+  startsAt       DateTime?    @map("starts_at") @db.Timestamptz(3)
+  dueAt          DateTime?    @map("due_at") @db.Timestamptz(3)
+  status         TaskStatus   @default(OPEN)
+  proposedPoints Int?         @map("proposed_points")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  assignments TaskAssignment[]
+
+  @@index([status, dueAt])
+  @@index([committeeId])
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId      String     @map("task_id") @db.Uuid
+  memberId    String     @map("member_id") @db.Uuid
+  status      TaskStatus @default(OPEN)
+  startedAt   DateTime?  @map("started_at") @db.Timestamptz(3)
+  submittedAt DateTime?  @map("submitted_at") @db.Timestamptz(3)
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  task        Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  submissions TaskSubmission[]
+
+  @@unique([taskId, memberId])
+  @@index([memberId, status])
+  @@map("task_assignments")
+}
+
+model TaskSubmission {
+  id                 String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assignmentId       String                 @map("assignment_id") @db.Uuid
+  memberId           String                 @map("member_id") @db.Uuid
+  description        String                 @db.Text
+  evidenceUrl        String?                @map("evidence_url") @db.Text
+  reviewStatus       SubmissionReviewStatus @default(PENDING) @map("review_status")
+  reviewerUserId     String?                @map("reviewer_user_id") @db.Uuid
+  feedback           String?                @db.Text
+  reviewedAt         DateTime?              @map("reviewed_at") @db.Timestamptz(3)
+  pointTransactionId String?                @unique @map("point_transaction_id") @db.Uuid
+  createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, createdAt])
+  @@map("task_submissions")
+}
+
+// ============================================================================
+// PHASE 10 — EVENTS & ATTENDANCE MANAGEMENT
+// ============================================================================
+
+model Event {
+  id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                String                @unique @db.VarChar(100)
+  titleEn             String                @map("title_en") @db.VarChar(160)
+  titleAr             String                @map("title_ar") @db.VarChar(160)
+  shortDescriptionEn  String                @map("short_description_en") @db.Text
+  shortDescriptionAr  String                @map("short_description_ar") @db.Text
+  descriptionEn       String                @map("description_en") @db.Text
+  descriptionAr       String                @map("description_ar") @db.Text
+  coverImageUrl       String?               @map("cover_image_url") @db.Text
+  category            String                @db.VarChar(64)
+  committeeId         String?               @map("committee_id") @db.Uuid
+  startsAt            DateTime              @map("starts_at") @db.Timestamptz(3)
+  endsAt              DateTime?             @map("ends_at") @db.Timestamptz(3)
+  locationEn          String                @map("location_en") @db.VarChar(180)
+  locationAr          String                @map("location_ar") @db.VarChar(180)
+  format              EventFormat           @default(PHYSICAL)
+  capacity            Int?
+  registrationMode    EventRegistrationMode @default(OPEN) @map("registration_mode")
+  registrationOpensAt DateTime?             @map("registration_opens_at") @db.Timestamptz(3)
+  registrationClosesAt DateTime?            @map("registration_closes_at") @db.Timestamptz(3)
+  status              EventStatus           @default(DRAFT)
+  isPublic            Boolean               @default(false) @map("is_public")
+  attendancePoints    Int?                  @map("attendance_points")
+  createdById         String?               @map("created_by_id") @db.Uuid
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  registrations EventRegistration[]
+  attendances   EventAttendance[]
+
+  @@index([isPublic, status, startsAt])
+  @@map("events")
+}
+
+model EventRegistration {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId      String             @map("event_id") @db.Uuid
+  memberId     String?            @map("member_id") @db.Uuid
+  guestName    String?            @map("guest_name") @db.VarChar(120)
+  guestContact String?            @map("guest_contact") @db.VarChar(160)
+  status       RegistrationStatus @default(REGISTERED)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, memberId])
+  @@index([eventId, status])
+  @@map("event_registrations")
+}
+
+model EventAttendance {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId            String           @map("event_id") @db.Uuid
+  memberId           String?          @map("member_id") @db.Uuid
+  registrationId     String?          @map("registration_id") @db.Uuid
+  status             AttendanceStatus @default(PRESENT)
+  checkedInAt        DateTime         @default(now()) @map("checked_in_at") @db.Timestamptz(3)
+  recordedById       String?          @map("recorded_by_id") @db.Uuid
+  method             AttendanceMethod @default(MANUAL)
+  pointTransactionId String?          @unique @map("point_transaction_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  event       Event                     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  corrections AttendanceCorrectionLog[]
+
+  @@unique([eventId, memberId])
+  @@index([eventId, status])
+  @@map("event_attendances")
+}
+
+model AttendanceCorrectionLog {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attendanceId   String           @map("attendance_id") @db.Uuid
+  previousStatus AttendanceStatus @map("previous_status")
+  newStatus      AttendanceStatus @map("new_status")
+  correctedById  String?          @map("corrected_by_id") @db.Uuid
+  reason         String           @db.Text
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  attendance EventAttendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([attendanceId, createdAt])
+  @@map("attendance_correction_logs")
 }

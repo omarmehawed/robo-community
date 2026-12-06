@@ -8,6 +8,9 @@ import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from "@/compon
 import { getPublicAchievements, getPublicCopy } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicApprovedAchievementsFromDb } from "@/modules/points-server";
+
+export const dynamic = "force-dynamic";
 
 interface AchievementsPageProps {
   params: Promise<{ locale: string }>;
@@ -33,7 +36,10 @@ export default async function AchievementsPage({ params }: AchievementsPageProps
   }
 
   const copy = getPublicCopy(locale);
-  const achievements = getPublicAchievements();
+  const staticAchievements = getPublicAchievements();
+  const dbAchievements = await getPublicApprovedAchievementsFromDb();
+  const isAr = locale === "ar";
+  const hasAny = dbAchievements.length > 0 || staticAchievements.length > 0;
 
   return (
     <div className="flex flex-col">
@@ -48,7 +54,7 @@ export default async function AchievementsPage({ params }: AchievementsPageProps
           <Stack gap="large">
             <Alert variant="info">{copy.achievements.privacyNote}</Alert>
 
-            {achievements.length === 0 ? (
+            {!hasAny ? (
               <EmptyState
                 icon={<Award className="h-5 w-5" />}
                 title={copy.achievements.emptyTitle}
@@ -56,7 +62,25 @@ export default async function AchievementsPage({ params }: AchievementsPageProps
               />
             ) : (
               <Grid cols={3} gap="medium">
-                {achievements.map((item) => (
+                {dbAchievements.map((item) => (
+                  <Card key={item.id}>
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="accent">{item.category}</Badge>
+                        <span className="type-mono text-muted-foreground text-xs">
+                          {new Date(item.achievedAt).getFullYear()}
+                        </span>
+                      </div>
+                      <CardTitle className="mt-2">{isAr ? item.titleAr : item.titleEn}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <p className="type-body-sm text-muted-foreground">
+                        {isAr ? item.descriptionAr : item.descriptionEn}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ))}
+                {staticAchievements.map((item) => (
                   <Card key={item.id}>
                     <CardHeader>
                       <div className="flex items-center justify-between gap-2">

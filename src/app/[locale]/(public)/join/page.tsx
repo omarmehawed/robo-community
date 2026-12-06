@@ -9,6 +9,9 @@ import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle } from "
 import { getCommittees, getPublicCopy, getRecruitmentConfig } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getActivePublicRecruitmentCycle } from "@/modules/recruitment-server";
+
+export const dynamic = "force-dynamic";
 
 const JOIN_THEME_ICONS = [GraduationCap, Users, Cpu, Compass, CheckCircle2] as const;
 
@@ -38,6 +41,9 @@ export default async function JoinPage({ params }: JoinPageProps) {
   const copy = getPublicCopy(locale);
   const recruitment = getRecruitmentConfig();
   const committees = getCommittees();
+  const activeCycle = await getActivePublicRecruitmentCycle();
+  const effectiveStatus = activeCycle ? "open" : recruitment.status;
+  const isAr = locale === "ar";
 
   return (
     <div className="flex flex-col">
@@ -64,31 +70,52 @@ export default async function JoinPage({ params }: JoinPageProps) {
         }
       />
 
-      {/* Recruitment Availability Status (Informational Only — No Recruitment Form) */}
+      {/* Recruitment Availability Status */}
       <section className="bg-background py-14 sm:py-16">
         <Container size="dashboard">
           <Card variant="highlighted" className="border-brand-accent/40 overflow-hidden">
             <div aria-hidden="true" className="bg-brand-accent h-1 w-full" />
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle>{copy.join.statusTitle}</CardTitle>
+                <CardTitle>
+                  {activeCycle
+                    ? isAr
+                      ? activeCycle.cycle.titleAr
+                      : activeCycle.cycle.titleEn
+                    : copy.join.statusTitle}
+                </CardTitle>
                 <Badge
                   variant={
-                    recruitment.status === "open"
+                    effectiveStatus === "open"
                       ? "success"
-                      : recruitment.status === "announced"
+                      : effectiveStatus === "announced"
                         ? "accent"
                         : "neutral"
                   }
                 >
-                  {copy.join.statuses[recruitment.status]}
+                  {copy.join.statuses[effectiveStatus]}
                 </Badge>
               </div>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
-              <p className="type-body-md text-brand-secondary">{recruitment.note[locale]}</p>
+              <p className="type-body-md text-brand-secondary">
+                {activeCycle
+                  ? isAr
+                    ? (activeCycle.cycle.descriptionAr ?? recruitment.note[locale])
+                    : (activeCycle.cycle.descriptionEn ?? recruitment.note[locale])
+                  : recruitment.note[locale]}
+              </p>
               <Alert variant="info">{copy.join.channelNotice}</Alert>
               <div className="flex flex-wrap gap-3 pt-1">
+                {activeCycle ? (
+                  <Button
+                    asChild
+                    variant="primary"
+                    trailingIcon={<ArrowRight className="h-4 w-4 rtl:rotate-180" />}
+                  >
+                    <Link href={`/${locale}/join/apply`}>{isAr ? "قدّم الآن" : "Apply Now"}</Link>
+                  </Button>
+                ) : null}
                 <Button asChild variant="outline">
                   <Link href={`/${locale}/contact`}>{copy.join.contactCta}</Link>
                 </Button>

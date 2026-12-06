@@ -74,6 +74,10 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
     user.permissions.includes(PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL) ||
     user.permissions.includes(PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE);
   const canViewCommittees = user.permissions.includes(PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL);
+  const canViewRecruitment = user.permissions.includes(PERMISSIONS.RECRUITMENT_CYCLES_VIEW);
+  const canViewPoints = user.permissions.includes(PERMISSIONS.POINTS_VIEW_ALL);
+  const canViewTasks = user.permissions.includes(PERMISSIONS.TASKS_VIEW_ALL);
+  const canViewEvents = user.permissions.includes(PERMISSIONS.EVENTS_VIEW_ALL);
   const canViewRoles = user.permissions.includes(PERMISSIONS.RBAC_ROLES_VIEW);
   const canViewAudit = user.permissions.includes(PERMISSIONS.AUDIT_LOGS_VIEW);
   const canViewSettings = user.permissions.includes(PERMISSIONS.SETTINGS_SYSTEM_VIEW);
@@ -204,6 +208,84 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
                     <span>{locale === "ar" ? "القيادة" : "Leadership"}</span>
                   </Link>
                 </>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Operations (Live in Phases 7–10) */}
+        {canViewRecruitment || canViewPoints || canViewTasks || canViewEvents ? (
+          <div>
+            <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
+              {locale === "ar" ? "العمليات والأنشطة" : "Operations"}
+            </p>
+            <div className="flex flex-col gap-1">
+              {canViewRecruitment ? (
+                <Link
+                  href={`/${locale}/admin/recruitment`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/recruitment`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/recruitment`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "التقديم والقبول" : "Recruitment"}</span>
+                </Link>
+              ) : null}
+
+              {canViewPoints ? (
+                <Link
+                  href={`/${locale}/admin/points`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/points`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/points`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "النقاط والرتب" : "Points & Ranks"}</span>
+                </Link>
+              ) : null}
+
+              {canViewTasks ? (
+                <Link
+                  href={`/${locale}/admin/tasks`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/tasks`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/tasks`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <CheckSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "المهام" : "Tasks"}</span>
+                </Link>
+              ) : null}
+
+              {canViewEvents ? (
+                <Link
+                  href={`/${locale}/admin/events`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/events`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/events`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "الفعاليات والحضور" : "Events & Attendance"}</span>
+                </Link>
               ) : null}
             </div>
           </div>

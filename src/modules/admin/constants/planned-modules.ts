@@ -11,51 +11,6 @@ export interface PlannedAdminModule {
 
 export const PLANNED_ADMIN_MODULES: readonly PlannedAdminModule[] = [
   {
-    slug: "recruitment",
-    phaseLabelEn: "Phase 7",
-    phaseLabelAr: "المرحلة 7",
-    status: "planned",
-    titleEn: "Recruitment",
-    titleAr: "التقديم والقبول",
-    descriptionEn:
-      "Recruitment cycles, applicant reviews, interview evaluations, and controlled account provisioning upon acceptance.",
-    descriptionAr:
-      "إدارة دورات الانضمام ومراجعة الطلبات والمقابلات وتجهيز الحسابات بعد القبول الرسمي.",
-  },
-  {
-    slug: "points-ranks",
-    phaseLabelEn: "Phase 8",
-    phaseLabelAr: "المرحلة 8",
-    status: "planned",
-    titleEn: "Points & Ranks",
-    titleAr: "النقاط والرتب",
-    descriptionEn:
-      "Community points ledger, rank progression rules, and verified achievement awards.",
-    descriptionAr: "سجل نقاط الأعضاء وقواعد التدرج في الرتب وتوثيق الإنجازات المعتمدة.",
-  },
-  {
-    slug: "tasks",
-    phaseLabelEn: "Phase 9",
-    phaseLabelAr: "المرحلة 9",
-    status: "planned",
-    titleEn: "Tasks",
-    titleAr: "المهام",
-    descriptionEn:
-      "Committee and cross-team engineering task tracking, deadlines, and review workflows.",
-    descriptionAr: "تتبع مهام اللجان والفرق الهندسية والمواعيد النهائية ومراجعات التسليم.",
-  },
-  {
-    slug: "events-attendance",
-    phaseLabelEn: "Phase 10",
-    phaseLabelAr: "المرحلة 10",
-    status: "planned",
-    titleEn: "Events & Attendance",
-    titleAr: "الفعاليات والحضور",
-    descriptionEn:
-      "Internal and public event administration, workshop schedules, and attendance tracking.",
-    descriptionAr: "إدارة الفعاليات والورش الداخلية والعامة وتتبع سجلات الحضور.",
-  },
-  {
     slug: "competitions",
     phaseLabelEn: "Phase 11",
     phaseLabelAr: "المرحلة 11",

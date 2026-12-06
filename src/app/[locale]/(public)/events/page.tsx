@@ -18,6 +18,9 @@ import {
 import { getPublicCopy, getPublishedEvents, type EventTimeFilter } from "@/content/public";
 import { formatDate, isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicPublishedEventsFromDb } from "@/modules/events-server";
+
+export const dynamic = "force-dynamic";
 
 interface EventsPageProps {
   params: Promise<{ locale: string }>;
@@ -51,8 +54,26 @@ export default async function EventsPage({ params, searchParams }: EventsPagePro
   const { filter: rawFilter } = await searchParams;
   const activeFilter = normalizeEventFilter(rawFilter);
   const copy = getPublicCopy(locale);
-  const allPublished = getPublishedEvents("all");
-  const events = getPublishedEvents(activeFilter);
+  const dbEvents = await getPublicPublishedEventsFromDb();
+  const staticEvents = getPublishedEvents("all");
+  const now = new Date();
+  const isAr = locale === "ar";
+  const normalizedDbEvents = dbEvents.map((e) => ({
+    slug: e.slug,
+    status: (e.startsAt >= now ? "upcoming" : "completed") as "upcoming" | "completed",
+    dateIso: e.startsAt.toISOString(),
+    title: { en: e.titleEn, ar: e.titleAr },
+    summary: { en: e.shortDescriptionEn, ar: e.shortDescriptionAr },
+    location: { en: e.locationEn, ar: e.locationAr },
+    format: { en: e.format, ar: e.format },
+  }));
+  const allPublished = [...normalizedDbEvents, ...staticEvents];
+  const events = allPublished.filter((e) => {
+    if (activeFilter === "upcoming") return e.status === "upcoming";
+    if (activeFilter === "past") return e.status !== "upcoming";
+    return true;
+  });
+  void isAr;
 
   const filterOptions: { id: EventTimeFilter; label: string }[] = [
     { id: "all", label: copy.events.filterAll },

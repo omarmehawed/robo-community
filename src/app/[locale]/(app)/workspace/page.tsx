@@ -1,4 +1,4 @@
-import { LogOut, ShieldCheck } from "lucide-react";
+import { Award, CheckSquare, LogOut, ShieldCheck } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -40,6 +40,9 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
 
   const copy = getAuthCopy(locale);
   const canAccessAdmin = hasPermission(authCtx, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
+  const canViewOwnTasks = hasPermission(authCtx, PERMISSIONS.TASKS_VIEW_OWN);
+  const canViewOwnPoints = hasPermission(authCtx, PERMISSIONS.POINTS_VIEW_OWN);
+  const isAr = locale === "ar";
 
   return (
     <div className="flex flex-col">
@@ -56,6 +59,24 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
             >
               <Link href={`/${locale}/account/security`}>{copy.workspace.securityCta}</Link>
             </Button>
+            {canViewOwnTasks ? (
+              <Link
+                href={`/${locale}/workspace/tasks`}
+                className="border-brand-accent/50 bg-brand-secondary/80 text-text-inverse hover:border-brand-accent hover:bg-brand-secondary inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors"
+              >
+                <CheckSquare className="h-4 w-4" aria-hidden="true" />
+                {isAr ? "مهامي" : "My Tasks"}
+              </Link>
+            ) : null}
+            {canViewOwnPoints ? (
+              <Link
+                href={`/${locale}/workspace/points`}
+                className="border-brand-accent/50 bg-brand-secondary/80 text-text-inverse hover:border-brand-accent hover:bg-brand-secondary inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors"
+              >
+                <Award className="h-4 w-4" aria-hidden="true" />
+                {isAr ? "نقاطي ورتبتي" : "My Points & Rank"}
+              </Link>
+            ) : null}
             {canAccessAdmin ? (
               <Link
                 href={`/${locale}/admin`}
