@@ -6,9 +6,14 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
   }) => {
     for (const protectedPath of [
       "/en/admin",
+      "/en/admin/roles",
+      "/en/admin/audit-logs",
+      "/en/admin/settings",
+      "/en/admin/modules/members",
       "/en/workspace",
       "/en/account/security",
       "/ar/admin",
+      "/ar/admin/roles",
     ]) {
       await page.goto(protectedPath);
       const locale = protectedPath.startsWith("/ar") ? "ar" : "en";
