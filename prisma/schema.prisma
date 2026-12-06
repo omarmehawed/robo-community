@@ -6,9 +6,9 @@
 //   - Primary keys: UUID via @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 //   - Timestamps: createdAt / updatedAt with @db.Timestamptz(3)
 //
-// Phase 3 scope: adds ONLY the scoped ContactSubmission model.
-// No speculative models for future modules (Members, Committees, Recruitment,
-// Points, Ranks, Tasks, Events, Competitions, Projects, LMS) are defined here.
+// Phase 3 scope: ContactSubmission
+// Phase 4 scope: Authentication, Opaque Sessions, RBAC, Activation/Recovery Tokens,
+//                Persistent Auth Rate Limits, and Immutable Audit Logs.
 
 generator client {
   provider = "prisma-client"
@@ -28,6 +28,34 @@ enum ContactSubmissionStatus {
   @@map("contact_submission_status")
 }
 
+enum AccountStatus {
+  CREATED
+  PENDING_ACTIVATION
+  ACTIVE
+  SUSPENDED
+  DISABLED
+
+  @@map("account_status")
+}
+
+enum PasswordResetRequestStatus {
+  PENDING
+  APPROVED
+  COMPLETED
+  REJECTED
+  EXPIRED
+
+  @@map("password_reset_request_status")
+}
+
+enum AuditResult {
+  SUCCESS
+  FAILURE
+  DENIED
+
+  @@map("audit_result")
+}
+
 model ContactSubmission {
   id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name              String                  @db.VarChar(120)
@@ -41,4 +69,203 @@ model ContactSubmission {
 
   @@index([status, createdAt])
   @@map("contact_submissions")
+}
+
+model User {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username            String        @unique @db.VarChar(64)
+  displayName         String        @map("display_name") @db.VarChar(120)
+  passwordHash        String?       @map("password_hash") @db.Text
+  status              AccountStatus @default(CREATED)
+  failedLoginAttempts Int           @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?     @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt         DateTime?     @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt   DateTime?     @map("password_changed_at") @db.Timestamptz(3)
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions               Session[]
+  userRoles              UserRole[]               @relation("UserRoleMember")
+  assignedRoles          UserRole[]               @relation("UserRoleAssigner")
+  activationTokens       AccountActivationToken[] @relation("ActivationTokenUser")
+  issuedActivationTokens AccountActivationToken[] @relation("ActivationTokenCreator")
+  passwordResetRequests  PasswordResetRequest[]   @relation("ResetRequestUser")
+  reviewedResetRequests  PasswordResetRequest[]   @relation("ResetRequestReviewer")
+  passwordResetTokens    PasswordResetToken[]     @relation("ResetTokenUser")
+  issuedResetTokens      PasswordResetToken[]     @relation("ResetTokenCreator")
+  auditLogs              AuditLog[]               @relation("AuditLogActor")
+
+  @@index([status])
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  rememberMe Boolean   @default(false) @map("remember_me")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ipAddress  String?   @map("ip_address") @db.VarChar(64)
+  userAgent  String?   @map("user_agent") @db.VarChar(512)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Role {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key           String   @unique @db.VarChar(64)
+  nameEn        String   @map("name_en") @db.VarChar(120)
+  nameAr        String   @map("name_ar") @db.VarChar(120)
+  descriptionEn String   @map("description_en") @db.Text
+  descriptionAr String   @map("description_ar") @db.Text
+  isSystem      Boolean  @default(false) @map("is_system")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key           String   @unique @db.VarChar(128)
+  module        String   @db.VarChar(48)
+  resource      String   @db.VarChar(48)
+  action        String   @db.VarChar(32)
+  scope         String   @db.VarChar(32)
+  descriptionEn String   @map("description_en") @db.Text
+  descriptionAr String   @map("description_ar") @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  rolePermissions RolePermission[]
+
+  @@index([module, resource])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  assignedById String?  @map("assigned_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User  @relation("UserRoleMember", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedBy User? @relation("UserRoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model AccountActivationToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User  @relation("ActivationTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("ActivationTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId, usedAt, revokedAt])
+  @@map("account_activation_tokens")
+}
+
+model PasswordResetRequest {
+  id           String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String                     @map("user_id") @db.Uuid
+  status       PasswordResetRequestStatus @default(PENDING)
+  requestedIp  String?                    @map("requested_ip") @db.VarChar(64)
+  reviewedById String?                    @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime?                  @map("reviewed_at") @db.Timestamptz(3)
+  createdAt    DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User                 @relation("ResetRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User?                @relation("ResetRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  tokens     PasswordResetToken[]
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("password_reset_requests")
+}
+
+model PasswordResetToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  requestId   String    @map("request_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user      User                 @relation("ResetTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+  request   PasswordResetRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  createdBy User?                @relation("ResetTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([requestId, usedAt, revokedAt])
+  @@index([userId, usedAt, revokedAt])
+  @@map("password_reset_tokens")
+}
+
+model AuthRateLimit {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bucketKey    String    @unique @map("bucket_key") @db.VarChar(160)
+  count        Int       @default(0)
+  windowStart  DateTime  @map("window_start") @db.Timestamptz(3)
+  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([blockedUntil])
+  @@map("auth_rate_limits")
+}
+
+model AuditLog {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorUserId String?     @map("actor_user_id") @db.Uuid
+  action      String      @db.VarChar(80)
+  targetType  String?     @map("target_type") @db.VarChar(64)
+  targetId    String?     @map("target_id") @db.VarChar(128)
+  result      AuditResult
+  ipAddress   String?     @map("ip_address") @db.VarChar(64)
+  userAgent   String?     @map("user_agent") @db.VarChar(512)
+  metadata    Json?
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

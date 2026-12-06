@@ -27,6 +27,7 @@
     "db:migrate:status": "prisma migrate status",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
+    "auth:bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
     "postinstall": "prisma generate",
     "verify": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run test:unit && pnpm run build"
   },
