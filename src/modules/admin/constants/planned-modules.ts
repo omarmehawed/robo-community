@@ -11,42 +11,6 @@ export interface PlannedAdminModule {
 
 export const PLANNED_ADMIN_MODULES: readonly PlannedAdminModule[] = [
   {
-    slug: "members",
-    phaseLabelEn: "Phase 6",
-    phaseLabelAr: "المرحلة 6",
-    status: "planned",
-    titleEn: "Members",
-    titleAr: "الأعضاء",
-    descriptionEn:
-      "Private member profiles, membership lifecycle (Active, Inactive, Alumni), search, filters, and committee membership history.",
-    descriptionAr:
-      "ملفات الأعضاء الخاصة، دورة العضوية (نشط، غير نشط، خريج)، البحث والتصفية، وسجل اللجان.",
-  },
-  {
-    slug: "leadership",
-    phaseLabelEn: "Phase 6",
-    phaseLabelAr: "المرحلة 6",
-    status: "planned",
-    titleEn: "Leadership",
-    titleAr: "القيادة",
-    descriptionEn:
-      "Board Head, Board Vice Head, Committee Heads, and Committee Vice Heads assignments with preserved historical records.",
-    descriptionAr:
-      "إدارة تعيينات رئيس ونائب مجلس الإدارة ورؤساء ونواب اللجان السبع مع حفظ السجل التاريخي.",
-  },
-  {
-    slug: "committees",
-    phaseLabelEn: "Phase 6",
-    phaseLabelAr: "المرحلة 6",
-    status: "planned",
-    titleEn: "Committees",
-    titleAr: "اللجان",
-    descriptionEn:
-      "Official management of ROBO's seven committees (HR, PR, SM, Core Tech, PI, IT, OC) and transactional committee transfers.",
-    descriptionAr:
-      "إدارة لجان روبو السبع الرسمية وعمليات الانتقال بين اللجان مع ضمان لجنة نشطة واحدة لكل عضو.",
-  },
-  {
     slug: "recruitment",
     phaseLabelEn: "Phase 7",
     phaseLabelAr: "المرحلة 7",

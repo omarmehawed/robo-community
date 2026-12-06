@@ -56,6 +56,23 @@ enum AuditResult {
   @@map("audit_result")
 }
 
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+  ALUMNI
+
+  @@map("membership_status")
+}
+
+enum LeadershipPosition {
+  BOARD_HEAD
+  BOARD_VICE_HEAD
+  COMMITTEE_HEAD
+  COMMITTEE_VICE_HEAD
+
+  @@map("leadership_position")
+}
+
 model ContactSubmission {
   id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name              String                  @db.VarChar(120)
@@ -94,6 +111,7 @@ model User {
   passwordResetTokens    PasswordResetToken[]     @relation("ResetTokenUser")
   issuedResetTokens      PasswordResetToken[]     @relation("ResetTokenCreator")
   auditLogs              AuditLog[]               @relation("AuditLogActor")
+  memberProfile          Member?
 
   @@index([status])
   @@map("users")
@@ -281,4 +299,100 @@ model SystemSetting {
 
   @@index([category])
   @@map("system_settings")
+}
+
+model Committee {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String   @unique @db.VarChar(24)
+  slug          String   @unique @db.VarChar(32)
+  nameEn        String   @map("name_en") @db.VarChar(120)
+  nameAr        String   @map("name_ar") @db.VarChar(120)
+  descriptionEn String   @map("description_en") @db.Text
+  descriptionAr String   @map("description_ar") @db.Text
+  category      String   @db.VarChar(24)
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships          CommitteeMembership[]
+  leadershipAssignments LeadershipAssignment[]
+
+  @@map("committees")
+}
+
+model Member {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberCode   String           @unique @map("member_code") @db.VarChar(32)
+  userId       String?          @unique @map("user_id") @db.Uuid
+  fullNameEn   String           @map("full_name_en") @db.VarChar(120)
+  fullNameAr   String           @map("full_name_ar") @db.VarChar(120)
+  avatarUrl    String?          @map("avatar_url") @db.Text
+  phone        String?          @db.VarChar(32)
+  universityId String?          @map("university_id") @db.VarChar(64)
+  status       MembershipStatus @default(ACTIVE)
+  joinedAt     DateTime         @default(now()) @map("joined_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user                  User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  committeeMemberships  CommitteeMembership[]
+  leadershipAssignments LeadershipAssignment[]
+  statusHistory         MembershipStatusHistory[]
+
+  @@index([status])
+  @@index([fullNameEn])
+  @@map("members")
+}
+
+model CommitteeMembership {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId     String    @map("member_id") @db.Uuid
+  committeeId  String    @map("committee_id") @db.Uuid
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime? @map("ended_at") @db.Timestamptz(3)
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  reason       String?   @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  committee Committee @relation(fields: [committeeId], references: [id], onDelete: Restrict)
+
+  @@index([memberId, endedAt])
+  @@index([committeeId, endedAt])
+  @@map("committee_memberships")
+}
+
+model LeadershipAssignment {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId     String             @map("member_id") @db.Uuid
+  position     LeadershipPosition
+  committeeId  String?            @map("committee_id") @db.Uuid
+  startedAt    DateTime           @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt      DateTime?          @map("ended_at") @db.Timestamptz(3)
+  assignedById String?            @map("assigned_by_id") @db.Uuid
+  notes        String?            @db.Text
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  member    Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  committee Committee? @relation(fields: [committeeId], references: [id], onDelete: Restrict)
+
+  @@index([memberId, endedAt])
+  @@index([position, endedAt])
+  @@index([committeeId, endedAt])
+  @@map("leadership_assignments")
+}
+
+model MembershipStatusHistory {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId       String            @map("member_id") @db.Uuid
+  previousStatus MembershipStatus? @map("previous_status")
+  newStatus      MembershipStatus  @map("new_status")
+  changedById    String?           @map("changed_by_id") @db.Uuid
+  reason         String?           @db.Text
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, createdAt])
+  @@map("membership_status_history")
 }

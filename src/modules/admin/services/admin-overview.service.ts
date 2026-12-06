@@ -18,6 +18,18 @@ export interface AdminOverviewData {
     totalPermissions: number;
     contactSubmissions: number;
     auditLogEntries: number;
+    activeMembers: number;
+    inactiveMembers: number;
+    alumniMembers: number;
+    totalCommittees: number;
+    activeLeadershipCount: number;
+    membersPerCommittee: {
+      slug: string;
+      code: string;
+      nameEn: string;
+      nameAr: string;
+      activeCount: number;
+    }[];
   };
   recentAuditEvents: {
     id: string;
@@ -49,6 +61,11 @@ export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminO
     totalPermissions,
     contactSubmissions,
     auditLogEntries,
+    activeMembers,
+    inactiveMembers,
+    alumniMembers,
+    activeLeadershipCount,
+    committees,
     recentLogs,
   ] = await Promise.all([
     checkDatabaseConnection(),
@@ -59,6 +76,21 @@ export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminO
     prisma.permission.count(),
     prisma.contactSubmission.count(),
     prisma.auditLog.count(),
+    prisma.member.count({ where: { status: "ACTIVE" } }),
+    prisma.member.count({ where: { status: "INACTIVE" } }),
+    prisma.member.count({ where: { status: "ALUMNI" } }),
+    prisma.leadershipAssignment.count({
+      where: { endedAt: null, member: { status: "ACTIVE" } },
+    }),
+    prisma.committee.findMany({
+      orderBy: { code: "asc" },
+      include: {
+        memberships: {
+          where: { endedAt: null, member: { status: "ACTIVE" } },
+          select: { id: true },
+        },
+      },
+    }),
     prisma.auditLog.findMany({
       orderBy: { createdAt: "desc" },
       take: 8,
@@ -86,6 +118,18 @@ export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminO
       totalPermissions,
       contactSubmissions,
       auditLogEntries,
+      activeMembers,
+      inactiveMembers,
+      alumniMembers,
+      totalCommittees: committees.length,
+      activeLeadershipCount,
+      membersPerCommittee: committees.map((c) => ({
+        slug: c.slug,
+        code: c.code,
+        nameEn: c.nameEn,
+        nameAr: c.nameAr,
+        activeCount: c.memberships.length,
+      })),
     },
     recentAuditEvents: recentLogs.map((log) => ({
       id: log.id,

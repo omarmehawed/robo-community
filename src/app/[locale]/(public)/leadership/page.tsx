@@ -14,6 +14,7 @@ import {
 } from "@/content/public";
 import { isSupportedLocale, type Locale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicApprovedLeadershipFromDb } from "@/modules/members-server";
 
 interface LeadershipPageProps {
   params: Promise<{ locale: string }>;
@@ -77,7 +78,20 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
   }
 
   const copy = getPublicCopy(locale);
-  const allLeaders = getPublicLeadership();
+  const dbLeaders = await getPublicApprovedLeadershipFromDb();
+  const allLeaders: readonly PublicLeaderRecord[] =
+    dbLeaders.length > 0
+      ? dbLeaders.map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          approvedForPublic: true,
+          ...(l.committeeSlug
+            ? { committeeSlug: l.committeeSlug as NonNullable<PublicLeaderRecord["committeeSlug"]> }
+            : {}),
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }))
+      : getPublicLeadership();
 
   const board = allLeaders.filter(
     (l) => l.position === "board_head" || l.position === "board_vice_head",

@@ -168,8 +168,48 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
           <Card>
             <CardHeader className="pb-2">
               <CardDescription className="flex items-center justify-between">
-                <span>{copy.overview.totalUsers}</span>
+                <span>{locale === "ar" ? "الأعضاء النشطون" : "Active Members"}</span>
                 <Users className="text-accent-text h-4 w-4" aria-hidden="true" />
+              </CardDescription>
+              <CardTitle className="type-display-sm type-mono text-brand-primary">
+                {overview.stats.activeMembers}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="type-caption text-muted-foreground">
+                {locale === "ar" ? "غير نشط" : "Inactive"}:{" "}
+                <strong className="text-brand-primary">{overview.stats.inactiveMembers}</strong> ·{" "}
+                {locale === "ar" ? "خريجون" : "Alumni"}:{" "}
+                <strong className="text-brand-primary">{overview.stats.alumniMembers}</strong>
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center justify-between">
+                <span>{locale === "ar" ? "اللجان والقيادة" : "Committees & Leadership"}</span>
+                <Shield className="text-accent-text h-4 w-4" aria-hidden="true" />
+              </CardDescription>
+              <CardTitle className="type-display-sm type-mono text-brand-primary">
+                {overview.stats.totalCommittees} / {overview.stats.activeLeadershipCount}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="type-caption text-muted-foreground">
+                {copy.overview.rolesPermissions}:{" "}
+                <strong className="text-brand-primary">
+                  {overview.stats.totalRoles} / {overview.stats.totalPermissions}
+                </strong>
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardDescription className="flex items-center justify-between">
+                <span>{copy.overview.totalUsers}</span>
+                <MessageSquare className="text-accent-text h-4 w-4" aria-hidden="true" />
               </CardDescription>
               <CardTitle className="type-display-sm type-mono text-brand-primary">
                 {overview.stats.totalUsers}
@@ -177,45 +217,10 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
             </CardHeader>
             <CardContent>
               <p className="type-caption text-muted-foreground">
-                {copy.overview.activeUsers}:{" "}
-                <strong className="text-brand-primary">{overview.stats.activeUsers}</strong> ·{" "}
                 {copy.overview.activeSessions}:{" "}
-                <strong className="text-brand-primary">{overview.stats.activeSessions}</strong>
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center justify-between">
-                <span>{copy.overview.rolesPermissions}</span>
-                <Shield className="text-accent-text h-4 w-4" aria-hidden="true" />
-              </CardDescription>
-              <CardTitle className="type-display-sm type-mono text-brand-primary">
-                {overview.stats.totalRoles} / {overview.stats.totalPermissions}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="type-caption text-muted-foreground">
-                {copy.overview.auditEvents}:{" "}
-                <strong className="text-brand-primary">{overview.stats.auditLogEntries}</strong>
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription className="flex items-center justify-between">
-                <span>{copy.overview.contactInquiries}</span>
-                <MessageSquare className="text-accent-text h-4 w-4" aria-hidden="true" />
-              </CardDescription>
-              <CardTitle className="type-display-sm type-mono text-brand-primary">
-                {overview.stats.contactSubmissions}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="type-caption text-muted-foreground">
-                PostgreSQL · `contact_submissions`
+                <strong className="text-brand-primary">{overview.stats.activeSessions}</strong> ·{" "}
+                {copy.overview.contactInquiries}:{" "}
+                <strong className="text-brand-primary">{overview.stats.contactSubmissions}</strong>
               </p>
             </CardContent>
           </Card>
