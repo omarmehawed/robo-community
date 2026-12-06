@@ -1,14 +1,14 @@
-// ROBO Ecosystem — Phase 1 Database Foundation
-//
-// Phase 1 establishes PostgreSQL + Prisma 7 infrastructure and conventions only.
-// No speculative or incomplete business models are defined here.
-// Business modules will add their models in their dedicated implementation phases.
+// ROBO Ecosystem — Database Schema
 //
 // Naming conventions (see docs/database/database-guidelines.md):
 //   - Models: PascalCase singular, mapped to snake_case plural via @@map("...")
 //   - Fields: camelCase, mapped to snake_case via @map("...")
 //   - Primary keys: UUID via @default(dbgenerated("gen_random_uuid()")) @db.Uuid
 //   - Timestamps: createdAt / updatedAt with @db.Timestamptz(3)
+//
+// Phase 3 scope: adds ONLY the scoped ContactSubmission model.
+// No speculative models for future modules (Members, Committees, Recruitment,
+// Points, Ranks, Tasks, Events, Competitions, Projects, LMS) are defined here.
 
 generator client {
   provider = "prisma-client"
@@ -17,4 +17,28 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+enum ContactSubmissionStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  ARCHIVED
+
+  @@map("contact_submission_status")
+}
+
+model ContactSubmission {
+  id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name              String                  @db.VarChar(120)
+  email             String                  @db.VarChar(254)
+  subject           String                  @db.VarChar(200)
+  message           String                  @db.Text
+  status            ContactSubmissionStatus @default(PENDING)
+  consentAcceptedAt DateTime                @map("consent_accepted_at") @db.Timestamptz(3)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("contact_submissions")
 }

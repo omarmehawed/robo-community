@@ -77,10 +77,11 @@ const eslintConfig = [
     },
   },
   {
-    // Allow seed scripts and tests to log to stdout.
+    // Allow seed scripts and tests to log to stdout and unit-test module internals.
     files: ["prisma/**/*.ts", "tests/**/*.ts"],
     rules: {
       "no-console": "off",
+      "no-restricted-imports": "off",
     },
   },
   prettier,
