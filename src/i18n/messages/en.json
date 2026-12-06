@@ -1,0 +1,24 @@
+{
+  "app": {
+    "name": "ROBO Ecosystem",
+    "phaseTag": "Phase 1 — Foundation",
+    "heading": "ROBO Ecosystem Platform Foundation",
+    "description": "Technical foundation initialized. Business modules and visual design system will be introduced in upcoming phases."
+  },
+  "status": {
+    "architectureLabel": "Architecture",
+    "architectureValue": "Modular Monolith (Next.js App Router)",
+    "healthEndpointLabel": "Health Endpoint"
+  },
+  "errors": {
+    "unexpectedTitle": "Something went wrong",
+    "unexpectedDescription": "An unexpected error occurred while rendering this page.",
+    "retryAction": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The page you requested does not exist.",
+    "backHome": "Return to home"
+  },
+  "loading": {
+    "label": "Loading..."
+  }
+}

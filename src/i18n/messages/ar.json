@@ -1,0 +1,24 @@
+{
+  "app": {
+    "name": "منظومة روبو",
+    "phaseTag": "المرحلة الأولى — التأسيس",
+    "heading": "البنية التحتية لمنظومة روبو",
+    "description": "تم تهيئة الأساس التقني للمنصة. سيتم بناء الوحدات التشغيلية ونظام التصميم في المراحل القادمة."
+  },
+  "status": {
+    "architectureLabel": "المعمارية",
+    "architectureValue": "نظام معياري موحّد (Next.js App Router)",
+    "healthEndpointLabel": "نقطة فحص الحالة"
+  },
+  "errors": {
+    "unexpectedTitle": "حدث خطأ غير متوقع",
+    "unexpectedDescription": "تعذّر عرض هذه الصفحة بسبب خطأ غير متوقع.",
+    "retryAction": "إعادة المحاولة",
+    "notFoundTitle": "الصفحة غير موجودة",
+    "notFoundDescription": "الصفحة التي طلبتها غير متوفرة.",
+    "backHome": "العودة إلى الرئيسية"
+  },
+  "loading": {
+    "label": "جاري التحميل..."
+  }
+}
