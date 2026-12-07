@@ -26,6 +26,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:status": "prisma migrate status",
     "db:seed": "prisma db seed",
+    "db:seed:super-admin": "tsx prisma/seed/super-admin.ts",
     "db:studio": "prisma studio",
     "auth:bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
     "postinstall": "prisma generate",
