@@ -33,7 +33,7 @@ export default async function MemberWorkspaceCompetitionsPage({ params }: PagePr
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/workspace/competitions`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_OWN)) {
+  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW, { ownerUserId: authCtx.userId })) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <Alert variant="danger">

@@ -10,13 +10,13 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminCmsDashboardData } from "@/modules/cms-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import {
-  CmsPageEditorForm,
+  CmsPageEditorDialog,
   CmsStatusTransitionForm,
-  CreatePartnerForm,
+  CreatePartnerDialog,
   NavigationConfigForm,
   PartnerStatusButton,
   RestoreRevisionButton,
-  UploadMediaForm,
+  UploadMediaDialog,
 } from "./_components/cms-forms";
 
 export const dynamic = "force-dynamic";
@@ -56,8 +56,8 @@ export default async function AdminCmsPage({ params }: PageProps) {
   }
 
   const data = await getAdminCmsDashboardData(authCtx);
-  const canEdit = hasPermission(authCtx, PERMISSIONS.CMS_CONTENT_EDIT);
-  const canPublish = hasPermission(authCtx, PERMISSIONS.CMS_CONTENT_PUBLISH);
+  const canEdit = hasPermission(authCtx, PERMISSIONS.CMS_PAGES_EDIT);
+  const canPublish = hasPermission(authCtx, PERMISSIONS.CMS_PAGES_PUBLISH);
   const canRestore = hasPermission(authCtx, PERMISSIONS.CMS_REVISIONS_RESTORE);
   const canMedia = hasPermission(authCtx, PERMISSIONS.CMS_MEDIA_MANAGE);
   const canNav = hasPermission(authCtx, PERMISSIONS.CMS_NAVIGATION_MANAGE);
@@ -120,13 +120,18 @@ export default async function AdminCmsPage({ params }: PageProps) {
 
       {/* Structured Page & SEO Editor */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr ? "محرر الصفحات والترجمة وـ SEO" : "Structured Page, Localization & SEO Editor"}
           </CardTitle>
+          {canEdit ? <CmsPageEditorDialog locale={locale} mode="create" /> : null}
         </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          {data.pages.length > 0 ? (
+        <CardContent className="flex flex-col gap-3">
+          {data.pages.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد صفحات محفوظة في CMS بعد." : "No CMS page drafts saved yet."}
+            </p>
+          ) : (
             <div className="flex flex-col gap-2">
               {data.pages.map((p) => (
                 <div
@@ -141,10 +146,13 @@ export default async function AdminCmsPage({ params }: PageProps) {
                       {p.publishedVersion ? ` · v${p.publishedVersion}` : ""}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={p.status === "PUBLISHED" ? "success" : "neutral"}>
                       {p.status}
                     </Badge>
+                    {canEdit ? (
+                      <CmsPageEditorDialog locale={locale} defaultPageKey={p.pageKey} mode="edit" />
+                    ) : null}
                     <Button asChild size="sm" variant="ghost">
                       <Link href={`/${locale}/admin/cms/preview/${p.pageKey}`}>
                         {isAr ? "معاينة" : "Preview"}
@@ -159,49 +167,56 @@ export default async function AdminCmsPage({ params }: PageProps) {
                 </div>
               ))}
             </div>
-          ) : null}
-
-          {canEdit ? <CmsPageEditorForm locale={locale} /> : null}
+          )}
         </CardContent>
       </Card>
 
       {/* Partners Management */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>{isAr ? "إدارة الشركاء الموثّقين" : "Verified Partners Management"}</CardTitle>
+          {canEdit ? <CreatePartnerDialog locale={locale} /> : null}
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {data.partners.map((partner) => (
-            <div
-              key={partner.id}
-              className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-            >
-              <div>
-                <div className="text-brand-primary font-semibold">
-                  {isAr ? partner.nameAr : partner.nameEn}
+        <CardContent className="flex flex-col gap-3">
+          {data.partners.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا يوجد شركاء مسجلون بعد." : "No partners added yet."}
+            </p>
+          ) : (
+            data.partners.map((partner) => (
+              <div
+                key={partner.id}
+                className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+              >
+                <div>
+                  <div className="text-brand-primary font-semibold">
+                    {isAr ? partner.nameAr : partner.nameEn}
+                  </div>
+                  <div className="text-muted-foreground text-xs">
+                    {partner.category ?? "Partner"} · {partner.status}
+                  </div>
                 </div>
-                <div className="text-muted-foreground text-xs">
-                  {partner.category ?? "Partner"} · {partner.status}
-                </div>
+                {canPublish ? (
+                  <PartnerStatusButton locale={locale} partnerId={partner.id} />
+                ) : (
+                  <Badge variant="neutral">{partner.status}</Badge>
+                )}
               </div>
-              {canPublish ? (
-                <PartnerStatusButton locale={locale} partnerId={partner.id} />
-              ) : (
-                <Badge variant="neutral">{partner.status}</Badge>
-              )}
-            </div>
-          ))}
-          {canEdit ? <CreatePartnerForm locale={locale} /> : null}
+            ))
+          )}
         </CardContent>
       </Card>
 
       {/* Media Library & Navigation */}
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle>
               {isAr ? "مكتبة الوسائط العامة (Cloudflare R2)" : "Public Media Library (R2)"}
             </CardTitle>
+            {canMedia ? (
+              <UploadMediaDialog locale={locale} r2Configured={data.storageStatus.configured} />
+            ) : null}
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {!data.storageStatus.configured ? (
@@ -210,10 +225,13 @@ export default async function AdminCmsPage({ params }: PageProps) {
                   ? "اضبط متغيرات R2_* لتفعيل رفع وسائط CMS العامة."
                   : "Configure R2_* environment variables to enable durable public media uploads."}
               </Alert>
-            ) : null}
-            {canMedia ? (
-              <UploadMediaForm locale={locale} r2Configured={data.storageStatus.configured} />
-            ) : null}
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                {isAr
+                  ? `عدد الوسائط العامة المخزّنة: ${data.stats.mediaCount}`
+                  : `Public media assets stored: ${data.stats.mediaCount}`}
+              </p>
+            )}
           </CardContent>
         </Card>
 

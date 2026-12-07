@@ -16,6 +16,7 @@ export {
   validateBootstrapPassword,
 } from "../auth/services/auth.service";
 export {
+  buildAuthPrincipalForUser,
   createSession,
   getCurrentAuthContext,
   logoutCurrentSession,

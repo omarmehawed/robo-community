@@ -14,6 +14,11 @@ import {
   type PointSource,
   type SubmissionReviewStatus,
 } from "@/generated/prisma/client";
+import {
+  CACHE_TAGS,
+  createPublicCachedQuery,
+  invalidatePublicCache,
+} from "@/lib/cache/public-cache";
 import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { getR2ConfigStatus, uploadStoredFile } from "@/lib/storage";
@@ -139,6 +144,8 @@ export async function createCompetition(
     },
   });
 
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_COMPETITIONS);
+
   await recordAuditEvent({
     actorUserId: actor.userId,
     action: "COMPETITION_CREATED",
@@ -158,7 +165,7 @@ export async function updateCompetitionLifecycle(
   input: { competitionId: string; status: CompetitionStatus; isPublic: boolean },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.COMPETITIONS_UPDATE);
+  assertPermission(actor, PERMISSIONS.COMPETITIONS_MANAGE);
 
   const prisma = getPrismaClient();
   const comp = await prisma.competition.findUnique({ where: { id: input.competitionId } });
@@ -180,6 +187,8 @@ export async function updateCompetitionLifecycle(
     where: { id: comp.id },
     data: { status: input.status, isPublic: input.status === "DRAFT" ? false : input.isPublic },
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_COMPETITIONS);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -302,7 +311,7 @@ export async function registerIndividualParticipation(
   let targetMemberId = input.memberId;
 
   if (!isManager) {
-    assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW_OWN);
+    assertPermission(actor, PERMISSIONS.COMPETITIONS_PARTICIPATE, { ownerUserId: actor.userId });
     if (!isCompetitionRegistrationOpen(comp)) {
       throw new ConflictError("Registration is not currently open for this competition.");
     }
@@ -533,7 +542,7 @@ export async function submitCompetitionWork(
 
   const isManager = hasPermission(actor, PERMISSIONS.COMPETITIONS_PARTICIPATION_MANAGE);
   if (!isManager) {
-    assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW_OWN);
+    assertPermission(actor, PERMISSIONS.COMPETITIONS_PARTICIPATE, { ownerUserId: actor.userId });
     const ownMember = await prisma.member.findUnique({ where: { userId: actor.userId } });
     const isOwner =
       ownMember &&
@@ -689,7 +698,7 @@ export async function approveCompetitionResult(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE_PUBLIC);
+  assertPermission(actor, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE);
 
   const prisma = getPrismaClient();
   const existing = await prisma.competitionResult.findUnique({
@@ -864,7 +873,7 @@ export async function getAdminCompetitionsDashboardData(
   actor: AuthPrincipal,
   query: AdminCompetitionsQuery = {},
 ) {
-  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW_ALL);
+  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW);
 
   const prisma = getPrismaClient();
   const page = Math.max(1, query.page ?? 1);
@@ -884,7 +893,7 @@ export async function getAdminCompetitionsDashboardData(
   }
 
   const [
-    allForStats,
+    groupedStats,
     totalFiltered,
     competitions,
     committees,
@@ -892,11 +901,14 @@ export async function getAdminCompetitionsDashboardData(
     teamCount,
     approvedResultsCount,
   ] = await Promise.all([
-    prisma.competition.findMany({ select: { status: true, category: true } }),
+    prisma.competition.groupBy({
+      by: ["status", "category"],
+      _count: { _all: true },
+    }),
     prisma.competition.count({ where }),
     prisma.competition.findMany({
       where,
-      orderBy: { startsAt: "desc" },
+      orderBy: [{ startsAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
@@ -916,22 +928,37 @@ export async function getAdminCompetitionsDashboardData(
   ]);
 
   const byCategory: Record<string, number> = {};
-  for (const c of allForStats) {
-    byCategory[c.category] = (byCategory[c.category] ?? 0) + 1;
+  let totalCompetitions = 0;
+  let activeCompetitions = 0;
+  let upcomingCompetitions = 0;
+  let completedCompetitions = 0;
+  let cancelledCompetitions = 0;
+  for (const row of groupedStats) {
+    const c = row._count._all;
+    totalCompetitions += c;
+    byCategory[row.category] = (byCategory[row.category] ?? 0) + c;
+    if (
+      row.status === "REGISTRATION_OPEN" ||
+      row.status === "SELECTION_IN_PROGRESS" ||
+      row.status === "ONGOING"
+    ) {
+      activeCompetitions += c;
+    } else if (row.status === "SCHEDULED") {
+      upcomingCompetitions += c;
+    } else if (row.status === "COMPLETED") {
+      completedCompetitions += c;
+    } else if (row.status === "CANCELLED") {
+      cancelledCompetitions += c;
+    }
   }
 
   return {
     stats: {
-      totalCompetitions: allForStats.length,
-      activeCompetitions: allForStats.filter(
-        (c) =>
-          c.status === "REGISTRATION_OPEN" ||
-          c.status === "SELECTION_IN_PROGRESS" ||
-          c.status === "ONGOING",
-      ).length,
-      upcomingCompetitions: allForStats.filter((c) => c.status === "SCHEDULED").length,
-      completedCompetitions: allForStats.filter((c) => c.status === "COMPLETED").length,
-      cancelledCompetitions: allForStats.filter((c) => c.status === "CANCELLED").length,
+      totalCompetitions,
+      activeCompetitions,
+      upcomingCompetitions,
+      completedCompetitions,
+      cancelledCompetitions,
       totalParticipants: participantCount,
       totalTeams: teamCount,
       approvedResults: approvedResultsCount,
@@ -950,7 +977,7 @@ export async function getAdminCompetitionsDashboardData(
 }
 
 export async function getAdminCompetitionDetail(actor: AuthPrincipal, competitionId: string) {
-  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW_ALL);
+  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW);
 
   const prisma = getPrismaClient();
   const [competition, members] = await Promise.all([
@@ -988,7 +1015,7 @@ export async function getAdminCompetitionDetail(actor: AuthPrincipal, competitio
 }
 
 export async function getMemberCompetitionsWorkspaceData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW_OWN);
+  assertPermission(actor, PERMISSIONS.COMPETITIONS_VIEW, { ownerUserId: actor.userId });
 
   const prisma = getPrismaClient();
   const member = await prisma.member.findUnique({ where: { userId: actor.userId } });
@@ -1039,12 +1066,12 @@ export async function getMemberCompetitionsWorkspaceData(actor: AuthPrincipal) {
   };
 }
 
-export async function getPublicPublishedCompetitionsFromDb() {
-  try {
+const fetchPublicPublishedCompetitionsCached = createPublicCachedQuery(
+  async () => {
     const prisma = getPrismaClient();
-    return await prisma.competition.findMany({
+    return prisma.competition.findMany({
       where: { isPublic: true, status: { not: "DRAFT" } },
-      orderBy: { startsAt: "desc" },
+      orderBy: [{ startsAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
         slug: true,
@@ -1061,7 +1088,16 @@ export async function getPublicPublishedCompetitionsFromDb() {
         format: true,
         status: true,
       },
+      take: 60,
     });
+  },
+  ["public-published-competitions"],
+  { tags: [CACHE_TAGS.PUBLIC_COMPETITIONS], revalidate: 120 },
+);
+
+export async function getPublicPublishedCompetitionsFromDb() {
+  try {
+    return await fetchPublicPublishedCompetitionsCached();
   } catch {
     return [];
   }

@@ -15,6 +15,7 @@ import {
 } from "@/content/public";
 import { formatDate, isSupportedLocale, SUPPORTED_LOCALES } from "@/i18n";
 import { buildPublicMetadata, getBaseUrl } from "@/lib/seo/metadata";
+import { getPublicApprovedLeadershipFromDb } from "@/modules/members-server";
 
 export const dynamicParams = false;
 
@@ -54,7 +55,20 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
   }
 
   const copy = getPublicCopy(locale);
-  const leaders = getCommitteeLeadership(committee.slug);
+  const dbCommitteeLeaders = (await getPublicApprovedLeadershipFromDb()).filter(
+    (l) => l.committeeSlug === committee.slug,
+  );
+  const leaders =
+    dbCommitteeLeaders.length > 0
+      ? dbCommitteeLeaders.map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          approvedForPublic: true as const,
+          committeeSlug: committee.slug,
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }))
+      : getCommitteeLeadership(committee.slug);
   const relatedEvents = getPublishedEvents("all").filter(
     (event) => event.committeeSlug === committee.slug,
   );

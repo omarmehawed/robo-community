@@ -1,7 +1,9 @@
 "use client";
 
+import { Send } from "lucide-react";
 import { useActionState } from "react";
-import { Alert, Button, Input } from "@/components/ui";
+import { FormDialog, FormDialogFooter, useFormDialogSuccess } from "@/components/shared";
+import { Alert, Button, Input, Label } from "@/components/ui";
 import { type Locale } from "@/i18n";
 import {
   configureWebhookAction,
@@ -185,45 +187,180 @@ export function HealthAndWebhookControls({
   );
 }
 
-export function RegisterDestinationForm({ locale }: { locale: Locale }) {
+export function RegisterDestinationForm({
+  locale,
+  onCancel,
+  onSuccess,
+}: {
+  locale: Locale;
+  onCancel?: () => void;
+  onSuccess?: () => void;
+}) {
   const isAr = locale === "ar";
   const [state, action, pending] = useActionState(registerDestinationAction, INITIAL);
 
+  useFormDialogSuccess(state.status, onSuccess);
+
   return (
-    <form action={action} className="grid gap-3 md:grid-cols-4">
+    <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="locale" value={locale} />
       {state.status === "error" && state.message ? (
-        <div className="md:col-span-4">
-          <Alert variant="danger">{state.message}</Alert>
-        </div>
+        <Alert variant="danger">{state.message}</Alert>
       ) : null}
-      <Input name="telegramChatId" placeholder="-1001234567890" required />
-      <Input
-        name="title"
-        placeholder={isAr ? "اسم المجموعة أو القناة" : "Chat / Channel Title"}
-        required
-      />
-      <select name="chatType" defaultValue="SUPERGROUP" className={SELECT_CLS}>
-        <option value="PRIVATE">PRIVATE</option>
-        <option value="GROUP">GROUP</option>
-        <option value="SUPERGROUP">SUPERGROUP</option>
-        <option value="CHANNEL">CHANNEL</option>
-      </select>
-      <Input name="username" placeholder="@optional_handle" />
-      <label className="flex items-center gap-2 text-xs md:col-span-2">
-        <input type="checkbox" name="isVerified" defaultChecked />
-        {isAr ? "وجهة موثّقة ومعتمدة للإرسال" : "Mark destination as verified"}
-      </label>
-      <div className="md:col-span-2">
-        <Button type="submit" size="sm" variant="outline" disabled={pending}>
-          {isAr ? "حفظ الوجهة" : "Register Destination"}
-        </Button>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-chat-id" required>
+            {isAr ? "معرف المحادثة (Chat ID)" : "Telegram Chat ID"}
+          </Label>
+          <Input id="tg-chat-id" name="telegramChatId" placeholder="-1001234567890" required />
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-chat-title" required>
+            {isAr ? "اسم المجموعة أو القناة" : "Chat / Channel Title"}
+          </Label>
+          <Input
+            id="tg-chat-title"
+            name="title"
+            placeholder={isAr ? "اسم المجموعة أو القناة" : "Chat / Channel Title"}
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-chat-type">{isAr ? "نوع الوجهة" : "Chat Type"}</Label>
+          <select
+            id="tg-chat-type"
+            name="chatType"
+            defaultValue="SUPERGROUP"
+            className={SELECT_CLS}
+          >
+            <option value="PRIVATE">PRIVATE</option>
+            <option value="GROUP">GROUP</option>
+            <option value="SUPERGROUP">SUPERGROUP</option>
+            <option value="CHANNEL">CHANNEL</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-chat-handle">{isAr ? "المعرف (اختياري)" : "Handle (Optional)"}</Label>
+          <Input id="tg-chat-handle" name="username" placeholder="@optional_handle" />
+        </div>
+
+        <label className="flex items-center gap-2 text-xs sm:col-span-2">
+          <input type="checkbox" name="isVerified" defaultChecked />
+          {isAr ? "وجهة موثّقة ومعتمدة للإرسال" : "Mark destination as verified"}
+        </label>
       </div>
+
+      <FormDialogFooter
+        locale={locale}
+        onCancel={onCancel}
+        pending={pending}
+        submitLabel={isAr ? "حفظ الوجهة" : "Register Destination"}
+        pendingLabel={isAr ? "جارٍ الحفظ..." : "Registering..."}
+      />
     </form>
   );
 }
 
+export function RegisterDestinationDialog({ locale }: { locale: Locale }) {
+  const isAr = locale === "ar";
+  return (
+    <FormDialog
+      locale={locale}
+      size="lg"
+      triggerLabel={isAr ? "تسجيل وجهة" : "Register Destination"}
+      triggerVariant="outline"
+      title={isAr ? "تسجيل وجهة تيليجرام جديدة" : "Register Telegram Destination"}
+      description={
+        isAr
+          ? "أضف محادثة أو مجموعة أو قناة رسمية لتلقي إشعارات وإعلانات ROBO."
+          : "Register a chat, group, supergroup, or channel for ROBO broadcasts."
+      }
+      successMessage={isAr ? "تم تسجيل الوجهة بنجاح." : "Telegram destination registered."}
+    >
+      {({ close, onSuccess }) => (
+        <RegisterDestinationForm locale={locale} onCancel={close} onSuccess={() => onSuccess()} />
+      )}
+    </FormDialog>
+  );
+}
+
 export function AdminTestMessageForm({
+  locale,
+  destinations,
+  onCancel,
+  onSuccess,
+}: {
+  locale: Locale;
+  destinations: Array<{ id: string; title: string; chatType: string; isVerified: boolean }>;
+  onCancel?: () => void;
+  onSuccess?: () => void;
+}) {
+  const isAr = locale === "ar";
+  const [state, action, pending] = useActionState(sendTestMessageAction, INITIAL);
+  const verified = destinations.filter((d) => d.isVerified);
+
+  useFormDialogSuccess(state.status, onSuccess);
+
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <input type="hidden" name="locale" value={locale} />
+      {state.status === "error" && state.message ? (
+        <Alert variant="danger">{state.message}</Alert>
+      ) : null}
+
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-test-dest" required>
+            {isAr ? "الوجهة الموثّقة" : "Verified Destination"}
+          </Label>
+          <select
+            id="tg-test-dest"
+            name="destinationId"
+            required
+            defaultValue=""
+            className={SELECT_CLS}
+          >
+            <option value="" disabled>
+              {isAr ? "اختر وجهة موثّقة..." : "Select verified destination..."}
+            </option>
+            {verified.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title} ({d.chatType})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tg-test-msg" required>
+            {isAr ? "نص رسالة الاختبار" : "Test Message Body"}
+          </Label>
+          <Input
+            id="tg-test-msg"
+            name="message"
+            placeholder={isAr ? "نص رسالة الاختبار" : "Test message body"}
+            required
+          />
+        </div>
+      </div>
+
+      <FormDialogFooter
+        locale={locale}
+        onCancel={onCancel}
+        pending={pending}
+        submitDisabled={verified.length === 0}
+        submitLabel={isAr ? "إرسال رسالة اختبار" : "Send Live Test Message"}
+        pendingLabel={isAr ? "جارٍ الإرسال..." : "Sending..."}
+      />
+    </form>
+  );
+}
+
+export function AdminTestMessageDialog({
   locale,
   destinations,
 }: {
@@ -231,92 +368,156 @@ export function AdminTestMessageForm({
   destinations: Array<{ id: string; title: string; chatType: string; isVerified: boolean }>;
 }) {
   const isAr = locale === "ar";
-  const [state, action, pending] = useActionState(sendTestMessageAction, INITIAL);
-  const verified = destinations.filter((d) => d.isVerified);
+  return (
+    <FormDialog
+      locale={locale}
+      size="md"
+      triggerLabel={isAr ? "إرسال رسالة اختبار" : "Send Test Message"}
+      triggerVariant="primary"
+      triggerIcon={<Send className="h-4 w-4" aria-hidden="true" />}
+      title={isAr ? "إرسال رسالة اختبار إدارية" : "Send Admin Test Message"}
+      description={
+        isAr
+          ? "اختبر الإرسال الحي إلى إحدى الوجهات الموثّقة عبر Telegram Bot API."
+          : "Send a live test message to a verified Telegram destination."
+      }
+      successMessage={
+        isAr
+          ? "أكدت واجهة تيليجرام استلام رسالة الاختبار."
+          : "Telegram API confirmed test message delivery."
+      }
+    >
+      {({ close, onSuccess }) => (
+        <AdminTestMessageForm
+          locale={locale}
+          destinations={destinations}
+          onCancel={close}
+          onSuccess={() => onSuccess()}
+        />
+      )}
+    </FormDialog>
+  );
+}
+
+export function MessageTemplateForm({
+  locale,
+  onCancel,
+  onSuccess,
+}: {
+  locale: Locale;
+  onCancel?: () => void;
+  onSuccess?: () => void;
+}) {
+  const isAr = locale === "ar";
+  const [state, action, pending] = useActionState(saveTemplateAction, INITIAL);
+
+  useFormDialogSuccess(state.status, onSuccess);
 
   return (
-    <form action={action} className="grid gap-3 md:grid-cols-3">
+    <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="locale" value={locale} />
       {state.status === "error" && state.message ? (
-        <div className="md:col-span-3">
-          <Alert variant="danger">{state.message}</Alert>
-        </div>
+        <Alert variant="danger">{state.message}</Alert>
       ) : null}
-      {state.status === "success" ? (
-        <div className="md:col-span-3">
-          <Alert variant="success">
-            {isAr
-              ? "أكدت واجهة تيليجرام استلام رسالة الاختبار."
-              : "Telegram API confirmed test message delivery."}
-          </Alert>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tpl-slug" required>
+            {isAr ? "المعرف (Slug)" : "Slug"}
+          </Label>
+          <Input id="tpl-slug" name="slug" placeholder="task-assigned" required />
         </div>
-      ) : null}
-      <select name="destinationId" required defaultValue="" className={SELECT_CLS}>
-        <option value="" disabled>
-          {isAr ? "اختر وجهة موثّقة..." : "Select verified destination..."}
-        </option>
-        {verified.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.title} ({d.chatType})
-          </option>
-        ))}
-      </select>
-      <Input
-        name="message"
-        placeholder={isAr ? "نص رسالة الاختبار" : "Test message body"}
-        required
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tpl-name" required>
+            {isAr ? "اسم القالب" : "Template Name"}
+          </Label>
+          <Input
+            id="tpl-name"
+            name="name"
+            placeholder={isAr ? "اسم القالب" : "Template Name"}
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start md:col-span-2">
+          <Label htmlFor="tpl-category">{isAr ? "الفئة" : "Category"}</Label>
+          <select
+            id="tpl-category"
+            name="category"
+            defaultValue="GENERAL_ANNOUNCEMENT"
+            className={SELECT_CLS}
+          >
+            <option value="ACCOUNT_SECURITY">ACCOUNT_SECURITY</option>
+            <option value="RECRUITMENT">RECRUITMENT</option>
+            <option value="TASK_ASSIGNED">TASK_ASSIGNED</option>
+            <option value="TASK_REVIEWED">TASK_REVIEWED</option>
+            <option value="POINTS_UPDATED">POINTS_UPDATED</option>
+            <option value="RANK_UPDATED">RANK_UPDATED</option>
+            <option value="EVENT_ANNOUNCEMENT">EVENT_ANNOUNCEMENT</option>
+            <option value="EVENT_REMINDER">EVENT_REMINDER</option>
+            <option value="COMPETITION_UPDATE">COMPETITION_UPDATE</option>
+            <option value="COMPETITION_RESULT">COMPETITION_RESULT</option>
+            <option value="GENERAL_ANNOUNCEMENT">GENERAL_ANNOUNCEMENT</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tpl-body-en" required>
+            {isAr ? "نص القالب (إنجليزي)" : "Template Body (English)"}
+          </Label>
+          <Input
+            id="tpl-body-en"
+            name="bodyEn"
+            placeholder="Hello {{memberName}}, new task: {{taskTitle}}"
+            required
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5 text-start">
+          <Label htmlFor="tpl-body-ar" required>
+            {isAr ? "نص القالب (عربي)" : "Template Body (Arabic)"}
+          </Label>
+          <Input
+            id="tpl-body-ar"
+            name="bodyAr"
+            placeholder="مرحباً {{memberName}}، مهمة جديدة: {{taskTitle}}"
+            required
+          />
+        </div>
+      </div>
+
+      <FormDialogFooter
+        locale={locale}
+        onCancel={onCancel}
+        pending={pending}
+        submitLabel={isAr ? "حفظ القالب" : "Save Bilingual Template"}
+        pendingLabel={isAr ? "جارٍ الحفظ..." : "Saving..."}
       />
-      <Button type="submit" size="sm" variant="primary" disabled={pending || verified.length === 0}>
-        {isAr ? "إرسال رسالة اختبار" : "Send Live Test Message"}
-      </Button>
     </form>
   );
 }
 
-export function MessageTemplateForm({ locale }: { locale: Locale }) {
+export function MessageTemplateDialog({ locale }: { locale: Locale }) {
   const isAr = locale === "ar";
-  const [state, action, pending] = useActionState(saveTemplateAction, INITIAL);
-
   return (
-    <form action={action} className="grid gap-3 md:grid-cols-2">
-      <input type="hidden" name="locale" value={locale} />
-      {state.status === "error" && state.message ? (
-        <div className="md:col-span-2">
-          <Alert variant="danger">{state.message}</Alert>
-        </div>
-      ) : null}
-      {state.status === "success" ? (
-        <div className="md:col-span-2">
-          <Alert variant="success">{isAr ? "تم حفظ القالب." : "Template saved."}</Alert>
-        </div>
-      ) : null}
-      <Input name="slug" placeholder="task-assigned" required />
-      <Input name="name" placeholder={isAr ? "اسم القالب" : "Template Name"} required />
-      <select
-        name="category"
-        defaultValue="GENERAL_ANNOUNCEMENT"
-        className={`${SELECT_CLS} md:col-span-2`}
-      >
-        <option value="ACCOUNT_SECURITY">ACCOUNT_SECURITY</option>
-        <option value="RECRUITMENT">RECRUITMENT</option>
-        <option value="TASK_ASSIGNED">TASK_ASSIGNED</option>
-        <option value="TASK_REVIEWED">TASK_REVIEWED</option>
-        <option value="POINTS_UPDATED">POINTS_UPDATED</option>
-        <option value="RANK_UPDATED">RANK_UPDATED</option>
-        <option value="EVENT_ANNOUNCEMENT">EVENT_ANNOUNCEMENT</option>
-        <option value="EVENT_REMINDER">EVENT_REMINDER</option>
-        <option value="COMPETITION_UPDATE">COMPETITION_UPDATE</option>
-        <option value="COMPETITION_RESULT">COMPETITION_RESULT</option>
-        <option value="GENERAL_ANNOUNCEMENT">GENERAL_ANNOUNCEMENT</option>
-      </select>
-      <Input name="bodyEn" placeholder="Hello {{memberName}}, new task: {{taskTitle}}" required />
-      <Input name="bodyAr" placeholder="مرحباً {{memberName}}، مهمة جديدة: {{taskTitle}}" required />
-      <div className="md:col-span-2">
-        <Button type="submit" size="sm" variant="outline" disabled={pending}>
-          {isAr ? "حفظ القالب" : "Save Bilingual Template"}
-        </Button>
-      </div>
-    </form>
+    <FormDialog
+      locale={locale}
+      size="xl"
+      triggerLabel={isAr ? "إضافة قالب" : "Add Template"}
+      triggerVariant="outline"
+      title={isAr ? "إضافة قالب رسالة ثنائي اللغة" : "Add Bilingual Message Template"}
+      description={
+        isAr
+          ? "أنشئ أو حدّث قالب إشعار باللغتين العربية والإنجليزية مع دعم المتغيرات مثل {{memberName}}."
+          : "Create or update a bilingual Telegram notification template with placeholders."
+      }
+      successMessage={isAr ? "تم حفظ القالب." : "Template saved."}
+    >
+      {({ close, onSuccess }) => (
+        <MessageTemplateForm locale={locale} onCancel={close} onSuccess={() => onSuccess()} />
+      )}
+    </FormDialog>
   );
 }
 

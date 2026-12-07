@@ -1,5 +1,10 @@
 import "server-only";
 import { AuditResult, type CmsPublishStatus, type Prisma } from "@/generated/prisma/client";
+import {
+  CACHE_TAGS,
+  createPublicCachedQuery,
+  invalidatePublicCache,
+} from "@/lib/cache/public-cache";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { getR2ConfigStatus, uploadStoredFile } from "@/lib/storage";
@@ -59,7 +64,7 @@ export async function saveCmsPageDraft(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.CMS_CONTENT_EDIT);
+  assertPermission(actor, PERMISSIONS.CMS_PAGES_EDIT);
   if (!CMS_PAGE_KEYS.includes(input.pageKey)) {
     throw new ValidationError("Unsupported CMS page key.");
   }
@@ -139,13 +144,13 @@ export async function transitionCmsPageStatus(
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
   if (input.nextStatus === "PUBLISHED" || input.nextStatus === "ARCHIVED") {
-    assertPermission(actor, PERMISSIONS.CMS_CONTENT_PUBLISH);
+    assertPermission(actor, PERMISSIONS.CMS_PAGES_PUBLISH);
   } else if (input.nextStatus === "APPROVED") {
-    assertPermission(actor, PERMISSIONS.CMS_CONTENT_APPROVE);
+    assertPermission(actor, PERMISSIONS.CMS_PAGES_REVIEW);
   } else if (input.nextStatus === "SCHEDULED") {
-    assertPermission(actor, PERMISSIONS.CMS_CONTENT_SCHEDULE);
+    assertPermission(actor, PERMISSIONS.CMS_PAGES_PUBLISH);
   } else {
-    assertPermission(actor, PERMISSIONS.CMS_CONTENT_REVIEW);
+    assertPermission(actor, PERMISSIONS.CMS_PAGES_REVIEW);
   }
 
   const prisma = getPrismaClient();
@@ -281,7 +286,7 @@ export async function createCmsPartner(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.CMS_CONTENT_CREATE);
+  assertPermission(actor, PERMISSIONS.CMS_PARTNERS_MANAGE);
   if (input.websiteUrl && !isSafeCmsUrl(input.websiteUrl)) {
     throw new ValidationError("Partner website URL must use https://.");
   }
@@ -299,6 +304,8 @@ export async function createCmsPartner(
       status: "DRAFT",
     },
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_PARTNERS);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -319,12 +326,14 @@ export async function updateCmsPartnerStatus(
   status: CmsPublishStatus,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.CMS_CONTENT_PUBLISH);
+  assertPermission(actor, PERMISSIONS.CMS_PARTNERS_MANAGE);
   const prisma = getPrismaClient();
   const updated = await prisma.cmsPartner.update({
     where: { id: partnerId },
     data: { status, ...(status === "PUBLISHED" ? { approvedById: actor.userId } : {}) },
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_PARTNERS);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -395,7 +404,7 @@ export async function saveSiteNavigation(
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
   assertPermission(actor, PERMISSIONS.CMS_NAVIGATION_MANAGE);
-  if (publish) assertPermission(actor, PERMISSIONS.CMS_CONTENT_PUBLISH);
+  if (publish) assertPermission(actor, PERMISSIONS.CMS_PAGES_PUBLISH);
 
   const parsed = cmsNavigationSchema.safeParse(rawNav);
   if (!parsed.success) {
@@ -497,12 +506,12 @@ export async function getPublicPublishedCmsPage(pageKey: CmsPageKey, locale: "en
   }
 }
 
-export async function getPublicPublishedPartnersFromDb() {
-  try {
+const fetchPublicPublishedPartnersCached = createPublicCachedQuery(
+  async () => {
     const prisma = getPrismaClient();
-    return await prisma.cmsPartner.findMany({
+    return prisma.cmsPartner.findMany({
       where: { status: "PUBLISHED" },
-      orderBy: { sortOrder: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
       select: {
         id: true,
         nameEn: true,
@@ -514,6 +523,14 @@ export async function getPublicPublishedPartnersFromDb() {
         category: true,
       },
     });
+  },
+  ["public-published-partners"],
+  { tags: [CACHE_TAGS.PUBLIC_PARTNERS], revalidate: 3600 },
+);
+
+export async function getPublicPublishedPartnersFromDb() {
+  try {
+    return await fetchPublicPublishedPartnersCached();
   } catch {
     return [];
   }

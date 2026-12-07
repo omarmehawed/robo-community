@@ -9,13 +9,19 @@ export {
   type AdminOverviewData,
 } from "../admin/services/admin-overview.service";
 export {
-  assertSafeRolePermissionMutation,
-  listRolesAndPermissions,
-  PROTECTED_SYSTEM_ADMIN_PERMISSIONS,
-  toggleRolePermission,
-  type AdminPermissionSummary,
-  type AdminRoleSummary,
-  type RolesAndPermissionsOverview,
+  changeUserSystemRole,
+  createUserPermissionOverride,
+  getUserAuthorizationDetail,
+  listFunctionalRolesAndPermissions,
+  listPlatformUsersForRbac,
+  revokeUserPermissionOverride,
+  setFunctionalRolePermission,
+  type CatalogPermissionSummary,
+  type FunctionalRolePermissionEntry,
+  type FunctionalRoleSummary,
+  type FunctionalRolesOverview,
+  type PlatformUserRbacSummary,
+  type UserAuthorizationDetail,
 } from "../admin/services/admin-rbac.service";
 export {
   DEFAULT_SYSTEM_SETTINGS,

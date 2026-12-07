@@ -24,14 +24,26 @@ export function DialogOverlay({
   );
 }
 
+export type DialogSize = "sm" | "md" | "lg" | "xl" | "2xl";
+
+const DIALOG_SIZE_CLASSES: Record<DialogSize, string> = {
+  sm: "max-w-md",
+  md: "max-w-lg",
+  lg: "max-w-xl",
+  xl: "max-w-2xl",
+  "2xl": "max-w-3xl",
+};
+
 export interface DialogContentProps extends ComponentPropsWithoutRef<typeof RadixDialog.Content> {
   closeLabel?: string;
+  size?: DialogSize;
 }
 
 export function DialogContent({
   className,
   children,
   closeLabel = "Close dialog",
+  size = "md",
   ...props
 }: DialogContentProps) {
   return (
@@ -39,7 +51,8 @@ export function DialogContent({
       <DialogOverlay />
       <RadixDialog.Content
         className={cn(
-          "border-border-subtle bg-surface-elevated text-foreground shadow-modal fixed top-1/2 left-1/2 z-[var(--z-modal)] flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border",
+          "border-border-subtle bg-surface-elevated text-foreground shadow-modal fixed top-1/2 left-1/2 z-[var(--z-modal)] flex max-h-[88dvh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border",
+          DIALOG_SIZE_CLASSES[size],
           className,
         )}
         {...props}

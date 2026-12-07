@@ -78,7 +78,11 @@ export function canUserAccessSubmissionFile(params: {
   if (hasPermission(params.actor, PERMISSIONS.COMPETITIONS_SUBMISSIONS_REVIEW)) {
     return true;
   }
-  if (!hasPermission(params.actor, PERMISSIONS.COMPETITIONS_VIEW_OWN)) {
+  if (
+    !hasPermission(params.actor, PERMISSIONS.COMPETITIONS_VIEW, {
+      ownerUserId: params.actor.userId,
+    })
+  ) {
     return false;
   }
   if (!params.actorMemberId) return false;

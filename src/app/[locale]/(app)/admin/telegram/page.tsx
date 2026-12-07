@@ -9,11 +9,11 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getAdminTelegramDashboardData } from "@/modules/telegram-server";
 import {
-  AdminTestMessageForm,
+  AdminTestMessageDialog,
   BotCredentialsForm,
   HealthAndWebhookControls,
-  MessageTemplateForm,
-  RegisterDestinationForm,
+  MessageTemplateDialog,
+  RegisterDestinationDialog,
   RetryDeliveryButton,
 } from "./_components/telegram-forms";
 
@@ -55,12 +55,12 @@ export default async function AdminTelegramPage({ params }: PageProps) {
 
   const data = await getAdminTelegramDashboardData(authCtx);
   const canCreds = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
-  const canTest = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CONNECTION_TEST);
+  const canTest = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
   const canWebhook = hasPermission(authCtx, PERMISSIONS.TELEGRAM_WEBHOOK_MANAGE);
-  const canChats = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CHATS_MANAGE);
+  const canChats = hasPermission(authCtx, PERMISSIONS.TELEGRAM_DESTINATIONS_MANAGE);
   const canSendTest = hasPermission(authCtx, PERMISSIONS.TELEGRAM_TEST_SEND);
   const canTemplates = hasPermission(authCtx, PERMISSIONS.TELEGRAM_TEMPLATES_MANAGE);
-  const canRetry = hasPermission(authCtx, PERMISSIONS.TELEGRAM_DELIVERY_RETRY);
+  const canRetry = hasPermission(authCtx, PERMISSIONS.TELEGRAM_DELIVERIES_MANAGE);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -177,57 +177,66 @@ export default async function AdminTelegramPage({ params }: PageProps) {
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr ? "المحادثات والمجموعات والقنوات الموثّقة" : "Verified Chats, Groups & Channels"}
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            {canChats ? <RegisterDestinationDialog locale={locale} /> : null}
+            {canSendTest ? (
+              <AdminTestMessageDialog locale={locale} destinations={data.destinations} />
+            ) : null}
+          </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {data.destinations.map((d) => (
-            <div
-              key={d.id}
-              className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-            >
-              <div>
-                <div className="text-brand-primary font-semibold">{d.title}</div>
-                <div className="text-muted-foreground text-xs">
-                  {d.chatType} · ID: {d.telegramChatId.toString()}
+          {data.destinations.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد وجهات مسجلة بعد." : "No destinations registered yet."}
+            </p>
+          ) : (
+            data.destinations.map((d) => (
+              <div
+                key={d.id}
+                className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+              >
+                <div>
+                  <div className="text-brand-primary font-semibold">{d.title}</div>
+                  <div className="text-muted-foreground text-xs">
+                    {d.chatType} · ID: {d.telegramChatId.toString()}
+                  </div>
                 </div>
+                <Badge variant={d.isVerified ? "success" : "neutral"}>
+                  {d.isVerified ? (isAr ? "موثّق" : "Verified") : isAr ? "غير موثّق" : "Unverified"}
+                </Badge>
               </div>
-              <Badge variant={d.isVerified ? "success" : "neutral"}>
-                {d.isVerified ? (isAr ? "موثّق" : "Verified") : isAr ? "غير موثّق" : "Unverified"}
-              </Badge>
-            </div>
-          ))}
-          {canChats ? <RegisterDestinationForm locale={locale} /> : null}
-          {canSendTest ? (
-            <div className="border-border border-t pt-4">
-              <h3 className="type-heading-sm text-brand-primary mb-2">
-                {isAr ? "رسالة اختبار إدارية" : "Admin Test Message"}
-              </h3>
-              <AdminTestMessageForm locale={locale} destinations={data.destinations} />
-            </div>
-          ) : null}
+            ))
+          )}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr ? "قوالب الرسائل (عربي / إنجليزي)" : "Bilingual Message Templates"}
           </CardTitle>
+          {canTemplates ? <MessageTemplateDialog locale={locale} /> : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {data.templates.map((t) => (
-            <div key={t.id} className="border-border rounded-lg border p-3 text-xs">
-              <div className="text-brand-primary font-semibold">
-                {t.name} (/{t.slug}) · {t.category} · v{t.version}
+          {data.templates.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد قوالب رسائل مسجلة بعد." : "No message templates saved yet."}
+            </p>
+          ) : (
+            data.templates.map((t) => (
+              <div key={t.id} className="border-border rounded-lg border p-3 text-xs">
+                <div className="text-brand-primary font-semibold">
+                  {t.name} (/{t.slug}) · {t.category} · v{t.version}
+                </div>
+                <div className="text-muted-foreground mt-1">EN: {t.bodyEn}</div>
+                <div className="text-muted-foreground">AR: {t.bodyAr}</div>
               </div>
-              <div className="text-muted-foreground mt-1">EN: {t.bodyEn}</div>
-              <div className="text-muted-foreground">AR: {t.bodyAr}</div>
-            </div>
-          ))}
-          {canTemplates ? <MessageTemplateForm locale={locale} /> : null}
+            ))
+          )}
         </CardContent>
       </Card>
 

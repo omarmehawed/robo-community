@@ -127,14 +127,38 @@ describe("Phase 11 — Private File Resource-Level Authorization (IDOR Preventio
     userId: "user-1",
     username: "member1",
     displayName: "Member One",
-    roles: ["MEMBER"],
-    permissions: [PERMISSIONS.COMPETITIONS_VIEW_OWN],
+    systemRole: "STUDENT" as const,
+    functionalRole: "COMMITTEE_MEMBER" as const,
+    membershipStatus: "ACTIVE" as const,
+    memberId: "member-A",
+    activeCommitteeId: "c-core-tech",
+    effectiveGrants: [
+      {
+        key: PERMISSIONS.COMPETITIONS_VIEW,
+        scope: "OWN" as const,
+        committeeId: null,
+        source: "SYSTEM_ROLE" as const,
+      },
+    ],
+    permissions: [PERMISSIONS.COMPETITIONS_VIEW],
   };
   const reviewerActor = {
     userId: "user-reviewer",
     username: "reviewer1",
     displayName: "Reviewer One",
-    roles: ["ADMIN"],
+    systemRole: "STUDENT" as const,
+    functionalRole: "BOARD_HEAD" as const,
+    membershipStatus: "ACTIVE" as const,
+    memberId: "member-rev",
+    activeCommitteeId: null,
+    effectiveGrants: [
+      {
+        key: PERMISSIONS.COMPETITIONS_SUBMISSIONS_REVIEW,
+        scope: "GLOBAL" as const,
+        committeeId: null,
+        source: "FUNCTIONAL_ROLE" as const,
+      },
+    ],
     permissions: [PERMISSIONS.COMPETITIONS_SUBMISSIONS_REVIEW],
   };
 

@@ -153,7 +153,7 @@ export async function testTelegramBotConnection(
   actor: AuthPrincipal,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.TELEGRAM_CONNECTION_TEST);
+  assertPermission(actor, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
 
   const keyring = requireKeyring();
   const config = await getOrCreateBotConfigRow();
@@ -278,7 +278,7 @@ export async function registerTelegramDestination(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.TELEGRAM_CHATS_MANAGE);
+  assertPermission(actor, PERMISSIONS.TELEGRAM_DESTINATIONS_MANAGE);
 
   let chatIdBigInt: bigint;
   try {
@@ -413,7 +413,7 @@ export async function unlinkMemberTelegram(
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
   if (actor.userId !== targetUserId) {
-    assertPermission(actor, PERMISSIONS.TELEGRAM_LINKING_MANAGE);
+    assertPermission(actor, PERMISSIONS.TELEGRAM_DESTINATIONS_MANAGE);
   }
   const prisma = getPrismaClient();
   await prisma.telegramMemberLink.deleteMany({ where: { userId: targetUserId } });
@@ -635,10 +635,15 @@ export async function publishAnnouncement(
   input: { announcementId: string; status: AnnouncementStatus; dispatchToTelegram: boolean },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.ANNOUNCEMENTS_PUBLISH);
   const prisma = getPrismaClient();
   const ann = await prisma.announcement.findUnique({ where: { id: input.announcementId } });
   if (!ann) throw new NotFoundError("Announcement not found.");
+
+  if (!ann.isPublic && ann.audience === "COMMITTEE") {
+    assertPermission(actor, PERMISSIONS.ANNOUNCEMENTS_PUBLISH_COMMITTEE);
+  } else {
+    assertPermission(actor, PERMISSIONS.ANNOUNCEMENTS_PUBLISH_GLOBAL);
+  }
 
   const now = new Date();
   let dispatched = false;
@@ -707,7 +712,7 @@ export async function deliverRecoveryLinkViaTelegram(
   locale: "en" | "ar",
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.AUTH_RECOVERY_APPROVE);
+  assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
   const prisma = getPrismaClient();
   const req = await prisma.passwordResetRequest.findUnique({ where: { id: requestId } });
   if (!req) throw new NotFoundError("Password reset request not found.");
@@ -765,7 +770,7 @@ export async function retryTelegramDelivery(
   deliveryId: string,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.TELEGRAM_DELIVERY_RETRY);
+  assertPermission(actor, PERMISSIONS.TELEGRAM_DELIVERIES_MANAGE);
   const prisma = getPrismaClient();
   const row = await prisma.telegramDelivery.findUnique({ where: { id: deliveryId } });
   if (!row) throw new NotFoundError("Delivery record not found.");
@@ -852,7 +857,7 @@ export async function getAdminTelegramDashboardData(actor: AuthPrincipal) {
 }
 
 export async function getAdminAnnouncementsData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.ANNOUNCEMENTS_CREATE);
+  assertPermission(actor, PERMISSIONS.ANNOUNCEMENTS_VIEW);
   const prisma = getPrismaClient();
   const [announcements, destinations] = await Promise.all([
     prisma.announcement.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),

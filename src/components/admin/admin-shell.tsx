@@ -60,6 +60,7 @@ export interface AdminShellProps {
   user: {
     displayName: string;
     username: string;
+    systemRole: string;
     roles: readonly string[];
     permissions: readonly string[];
   };
@@ -70,21 +71,25 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const canViewMembers =
-    user.permissions.includes(PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL) ||
-    user.permissions.includes(PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE);
-  const canViewCommittees = user.permissions.includes(PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL);
-  const canViewRecruitment = user.permissions.includes(PERMISSIONS.RECRUITMENT_CYCLES_VIEW);
-  const canViewPoints = user.permissions.includes(PERMISSIONS.POINTS_VIEW_ALL);
-  const canViewTasks = user.permissions.includes(PERMISSIONS.TASKS_VIEW_ALL);
-  const canViewEvents = user.permissions.includes(PERMISSIONS.EVENTS_VIEW_ALL);
-  const canViewCompetitions = user.permissions.includes(PERMISSIONS.COMPETITIONS_VIEW_ALL);
+  const isSuperAdmin = user.systemRole === "SUPER_ADMIN";
+  const canViewMembers = user.permissions.includes(PERMISSIONS.MEMBERS_DIRECTORY_VIEW);
+  const canViewCommittees = user.permissions.includes(PERMISSIONS.COMMITTEES_VIEW);
+  const canViewLeadership = user.permissions.includes(PERMISSIONS.LEADERSHIP_VIEW);
+  const canViewRecruitment =
+    user.permissions.includes(PERMISSIONS.RECRUITMENT_CYCLES_VIEW) ||
+    user.permissions.includes(PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW);
+  const canViewPoints = user.permissions.includes(PERMISSIONS.POINTS_VIEW);
+  const canViewTasks = user.permissions.includes(PERMISSIONS.TASKS_VIEW);
+  const canViewEvents = user.permissions.includes(PERMISSIONS.EVENTS_VIEW);
+  const canViewCompetitions = user.permissions.includes(PERMISSIONS.COMPETITIONS_VIEW);
   const canViewTelegram = user.permissions.includes(PERMISSIONS.TELEGRAM_CONFIG_VIEW);
-  const canViewAnnouncements = user.permissions.includes(PERMISSIONS.ANNOUNCEMENTS_CREATE);
+  const canViewAnnouncements = user.permissions.includes(PERMISSIONS.ANNOUNCEMENTS_VIEW);
   const canViewCms = user.permissions.includes(PERMISSIONS.CMS_VIEW);
-  const canViewRoles = user.permissions.includes(PERMISSIONS.RBAC_ROLES_VIEW);
-  const canViewAudit = user.permissions.includes(PERMISSIONS.AUDIT_LOGS_VIEW);
-  const canViewSettings = user.permissions.includes(PERMISSIONS.SETTINGS_SYSTEM_VIEW);
+  const canViewRoles = isSuperAdmin || user.permissions.includes(PERMISSIONS.SYSTEM_ROLES_MANAGE);
+  const canViewUsers =
+    isSuperAdmin || user.permissions.includes(PERMISSIONS.SYSTEM_EXTERNAL_PERMISSIONS_MANAGE);
+  const canViewAudit = user.permissions.includes(PERMISSIONS.SYSTEM_AUDIT_LOGS_VIEW);
+  const canViewSettings = user.permissions.includes(PERMISSIONS.SYSTEM_SETTINGS_VIEW);
 
   const isActive = (href: string) =>
     href === `/${locale}/admin`
@@ -158,7 +163,7 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
         </div>
 
         {/* Organization (Live in Phase 6) */}
-        {canViewMembers || canViewCommittees ? (
+        {canViewMembers || canViewCommittees || canViewLeadership ? (
           <div>
             <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
               {locale === "ar" ? "الهيكل التنظيمي" : "Organization"}
@@ -182,36 +187,37 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
               ) : null}
 
               {canViewCommittees ? (
-                <>
-                  <Link
-                    href={`/${locale}/admin/committees`}
-                    onClick={() => onNavigate?.()}
-                    aria-current={isActive(`/${locale}/admin/committees`) ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-                      isActive(`/${locale}/admin/committees`)
-                        ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
-                        : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
-                    )}
-                  >
-                    <UsersRound className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{locale === "ar" ? "اللجان" : "Committees"}</span>
-                  </Link>
-                  <Link
-                    href={`/${locale}/admin/leadership`}
-                    onClick={() => onNavigate?.()}
-                    aria-current={isActive(`/${locale}/admin/leadership`) ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-                      isActive(`/${locale}/admin/leadership`)
-                        ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
-                        : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
-                    )}
-                  >
-                    <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{locale === "ar" ? "القيادة" : "Leadership"}</span>
-                  </Link>
-                </>
+                <Link
+                  href={`/${locale}/admin/committees`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/committees`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/committees`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <UsersRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "اللجان" : "Committees"}</span>
+                </Link>
+              ) : null}
+
+              {canViewLeadership ? (
+                <Link
+                  href={`/${locale}/admin/leadership`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/leadership`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/leadership`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <Award className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "القيادة" : "Leadership"}</span>
+                </Link>
               ) : null}
             </div>
           </div>
@@ -370,8 +376,8 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           </div>
         ) : null}
 
-        {/* Governance & Security (Live in Phase 5) */}
-        {canViewRoles || canViewAudit || canViewSettings ? (
+        {/* Governance & Security */}
+        {canViewRoles || canViewUsers || canViewAudit || canViewSettings ? (
           <div>
             <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
               {copy.navGroups.governance}
@@ -391,6 +397,23 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
                 >
                   <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{copy.nav.roles}</span>
+                </Link>
+              ) : null}
+
+              {canViewUsers ? (
+                <Link
+                  href={`/${locale}/admin/users`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/users`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/users`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "المستخدمون والاستثناءات" : "Users & Overrides"}</span>
                 </Link>
               ) : null}
 

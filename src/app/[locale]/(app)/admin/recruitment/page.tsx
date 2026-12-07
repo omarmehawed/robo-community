@@ -9,7 +9,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getRecruitmentDashboardData } from "@/modules/recruitment-server";
-import { CreateCycleForm, CycleStatusForm } from "./_components/recruitment-forms";
+import { CreateCycleDialog, CycleStatusForm } from "./_components/recruitment-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +38,10 @@ export default async function AdminRecruitmentPage({
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/recruitment`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.RECRUITMENT_CYCLES_VIEW)) {
+  if (
+    !hasPermission(authCtx, PERMISSIONS.RECRUITMENT_CYCLES_VIEW) &&
+    !hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW)
+  ) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -70,6 +73,7 @@ export default async function AdminRecruitmentPage({
             ? "إدارة دورات التقديم، مراجعة الطلبات، تقييم المتقدمين، جدولة المقابلات، وضم المقبولين إلى سجل الأعضاء."
             : "Manage recruitment cycles, review applications, record evaluations, schedule interviews, and onboard accepted applicants."
         }
+        actions={canManageCycles ? <CreateCycleDialog locale={locale} /> : null}
       />
 
       {/* Real Summary Stats */}
@@ -185,15 +189,6 @@ export default async function AdminRecruitmentPage({
               </table>
             </div>
           )}
-
-          {canManageCycles ? (
-            <div className="border-border border-t pt-5">
-              <h3 className="type-heading-sm text-brand-primary mb-3">
-                {isAr ? "إنشاء دورة تقديم جديدة" : "Create New Recruitment Cycle"}
-              </h3>
-              <CreateCycleForm locale={locale} />
-            </div>
-          ) : null}
         </CardContent>
       </Card>
 

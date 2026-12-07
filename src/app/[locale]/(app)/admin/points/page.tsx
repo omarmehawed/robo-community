@@ -9,12 +9,12 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminPointsDashboardData } from "@/modules/points-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import {
-  CorrectionForm,
-  CreateAchievementForm,
+  CorrectionDialog,
+  CreateAchievementDialog,
   RankConfigForm,
   ReviewAchievementForm,
   ReviewPointsForm,
-  SubmitPointsForm,
+  SubmitPointsDialog,
 } from "./_components/points-forms";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ export default async function AdminPointsPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/points`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.POINTS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.POINTS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -59,7 +59,9 @@ export default async function AdminPointsPage({ params }: PageProps) {
   const data = await getAdminPointsDashboardData(authCtx);
   const canSubmit = hasPermission(authCtx, PERMISSIONS.POINTS_SUBMIT);
   const canApprove = hasPermission(authCtx, PERMISSIONS.POINTS_APPROVE);
-  const canManageAchievements = hasPermission(authCtx, PERMISSIONS.ACHIEVEMENTS_MANAGE);
+  const canManageAchievements =
+    hasPermission(authCtx, PERMISSIONS.ACHIEVEMENTS_CREATE) ||
+    hasPermission(authCtx, PERMISSIONS.ACHIEVEMENTS_MANAGE);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -70,6 +72,7 @@ export default async function AdminPointsPage({ params }: PageProps) {
             ? "سجل النقاط الموحد مدى الحياة (مع معاملات تصحيح تعويضية فقط)، وتكوين الرتب القابل للتعديل، واعتماد الإنجازات."
             : "Immutable lifetime Points ledger with compensating corrections, configurable rank thresholds, and achievement approvals."
         }
+        actions={canSubmit ? <SubmitPointsDialog locale={locale} members={data.members} /> : null}
       />
 
       <Grid cols={4} gap="medium">
@@ -114,17 +117,6 @@ export default async function AdminPointsPage({ params }: PageProps) {
           </CardContent>
         </Card>
       </Grid>
-
-      {canSubmit ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{isAr ? "إضافة معاملة نقاط" : "Submit Points Transaction"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <SubmitPointsForm locale={locale} members={data.members} />
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Ledger Table */}
       <Card>
@@ -194,7 +186,19 @@ export default async function AdminPointsPage({ params }: PageProps) {
                         {canApprove && t.status === "PENDING" ? (
                           <ReviewPointsForm locale={locale} transactionId={t.id} />
                         ) : canApprove && t.status === "APPROVED" && t.type !== "CORRECTION" ? (
-                          <CorrectionForm locale={locale} transactionId={t.id} />
+                          <CorrectionDialog
+                            locale={locale}
+                            transactionId={t.id}
+                            memberLabel={
+                              t.member
+                                ? isAr
+                                  ? t.member.fullNameAr
+                                  : t.member.fullNameEn
+                                : t.memberId
+                            }
+                            originalAmount={t.amount}
+                            originalReason={t.reason}
+                          />
                         ) : (
                           <span className="text-muted-foreground text-xs">—</span>
                         )}
@@ -243,8 +247,11 @@ export default async function AdminPointsPage({ params }: PageProps) {
 
       {/* Achievements */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>{isAr ? "الإنجازات" : "Achievements Management"}</CardTitle>
+          {canManageAchievements ? (
+            <CreateAchievementDialog locale={locale} members={data.members} />
+          ) : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           {data.achievements.length === 0 ? (
@@ -291,15 +298,6 @@ export default async function AdminPointsPage({ params }: PageProps) {
               ))}
             </div>
           )}
-
-          {canManageAchievements ? (
-            <div className="border-border border-t pt-5">
-              <h3 className="type-heading-sm text-brand-primary mb-3">
-                {isAr ? "إضافة إنجاز جديد" : "Record New Achievement"}
-              </h3>
-              <CreateAchievementForm locale={locale} members={data.members} />
-            </div>
-          ) : null}
         </CardContent>
       </Card>
     </div>

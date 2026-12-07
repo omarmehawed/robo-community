@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 export const membershipStatusSchema = z.enum(["ACTIVE", "INACTIVE", "ALUMNI"]);
-export const leadershipPositionSchema = z.enum([
+export const functionalRoleKeySchema = z.enum([
   "BOARD_HEAD",
   "BOARD_VICE_HEAD",
   "COMMITTEE_HEAD",
   "COMMITTEE_VICE_HEAD",
+  "COMMITTEE_MEMBER",
 ]);
+export const leadershipPositionSchema = functionalRoleKeySchema;
 
 export const createMemberSchema = z.object({
   memberCode: z
@@ -44,7 +46,7 @@ export const changeMemberStatusSchema = z.object({
 
 export const assignLeadershipSchema = z.object({
   memberId: z.string().uuid(),
-  position: leadershipPositionSchema,
+  position: functionalRoleKeySchema,
   committeeId: z.string().uuid().optional().or(z.literal("")),
   notes: z.string().trim().max(300).optional().or(z.literal("")),
 });

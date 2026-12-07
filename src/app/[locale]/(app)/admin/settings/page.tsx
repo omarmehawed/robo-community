@@ -35,7 +35,7 @@ export default async function AdminSettingsPage({ params }: AdminSettingsPagePro
 
   const copy = getAdminCopy(locale);
 
-  if (!hasPermission(authCtx, PERMISSIONS.SETTINGS_SYSTEM_VIEW)) {
+  if (!hasPermission(authCtx, PERMISSIONS.SYSTEM_SETTINGS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -47,7 +47,7 @@ export default async function AdminSettingsPage({ params }: AdminSettingsPagePro
   }
 
   const values = await getSystemSettings(authCtx);
-  const canManage = hasPermission(authCtx, PERMISSIONS.SETTINGS_SYSTEM_MANAGE);
+  const canManage = hasPermission(authCtx, PERMISSIONS.SYSTEM_SETTINGS_MANAGE);
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">

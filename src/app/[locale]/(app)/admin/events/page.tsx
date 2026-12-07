@@ -9,7 +9,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminEventsDashboardData } from "@/modules/events-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
-import { CreateEventForm } from "./_components/events-forms";
+import { CreateEventDialog } from "./_components/events-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export default async function AdminEventsPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/events`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.EVENTS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.EVENTS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -48,7 +48,9 @@ export default async function AdminEventsPage({ params }: PageProps) {
   }
 
   const data = await getAdminEventsDashboardData(authCtx);
-  const canManage = hasPermission(authCtx, PERMISSIONS.EVENTS_MANAGE);
+  const canManage =
+    hasPermission(authCtx, PERMISSIONS.EVENTS_CREATE) ||
+    hasPermission(authCtx, PERMISSIONS.EVENTS_MANAGE);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -59,6 +61,7 @@ export default async function AdminEventsPage({ params }: PageProps) {
             ? "إدارة الفعاليات، النشر العام، التسجيل، وتسجيل الحضور اليدوي ومن خلال المنظم مع سجل تصحيحات قابل للتدقيق."
             : "Manage events, public publishing, registrations, and Manual / Organizer Check-In attendance with auditable correction logs."
         }
+        actions={canManage ? <CreateEventDialog locale={locale} /> : null}
       />
 
       <Grid cols={4} gap="medium">
@@ -103,17 +106,6 @@ export default async function AdminEventsPage({ params }: PageProps) {
           </CardContent>
         </Card>
       </Grid>
-
-      {canManage ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{isAr ? "إنشاء فعالية جديدة" : "Create New Event"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CreateEventForm locale={locale} />
-          </CardContent>
-        </Card>
-      ) : null}
 
       <Card>
         <CardHeader>

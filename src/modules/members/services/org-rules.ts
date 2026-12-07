@@ -1,5 +1,5 @@
 import { ConflictError } from "@/lib/errors";
-import { hasPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import { can, PERMISSIONS, type AuthPrincipal, type FunctionalRoleValue } from "@/modules/rbac";
 
 export type MembershipStatusValue = "ACTIVE" | "INACTIVE" | "ALUMNI";
 export type LeadershipPositionValue =
@@ -17,19 +17,21 @@ export function assertEligibleForActiveCommittee(status: MembershipStatusValue):
 }
 
 /**
- * Enforces ROBO organizational leadership rules:
- * - Only ACTIVE members can be assigned leadership.
- * - Board Head / Board Vice Head are managed separately (committeeId must be null).
- * - Committee Head / Committee Vice Head must belong actively to the exact committee they lead.
+ * Enforces ROBO organizational functional-role / leadership rules:
+ * - Only ACTIVE members can hold an active Functional Role.
+ * - Board Head / Board Vice Head are community-wide (committeeId must be null).
+ * - Committee Head / Committee Vice Head / Committee Member must belong actively to the exact committee.
  */
 export function assertEligibleForLeadership(params: {
   memberStatus: MembershipStatusValue;
   activeCommitteeId: string | null;
-  position: LeadershipPositionValue;
+  position: FunctionalRoleValue;
   targetCommitteeId: string | null;
 }): void {
   if (params.memberStatus !== "ACTIVE") {
-    throw new ConflictError("Only ACTIVE members may hold leadership assignments.");
+    throw new ConflictError(
+      "Only ACTIVE members may hold leadership or functional role assignments.",
+    );
   }
 
   const isBoardPosition = params.position === "BOARD_HEAD" || params.position === "BOARD_VICE_HEAD";
@@ -41,36 +43,32 @@ export function assertEligibleForLeadership(params: {
     return;
   }
 
-  // Committee Head or Committee Vice Head
+  // Committee Head, Committee Vice Head, or Committee Member
   if (!params.targetCommitteeId) {
-    throw new ConflictError("Committee leadership positions require a valid committee.");
+    throw new ConflictError("Committee-bound functional roles require a valid committee.");
   }
 
   if (params.activeCommitteeId !== params.targetCommitteeId) {
     throw new ConflictError(
-      "A Committee Head or Vice Head must be an active member of the committee they lead.",
+      "A Committee Head, Vice Head, or Member must be an active member of that committee.",
     );
   }
 }
 
 /**
- * Strict private member profile access evaluator:
- * - Platform/all_committees permission grants access to all member profiles.
- * - assigned_committee permission grants access ONLY to members in actor's assigned committee.
- * - own permission grants access ONLY to the actor's own linked member profile.
+ * Strict private member profile access evaluator using the unified RBAC engine:
+ * - GLOBAL scope grants access to all member profiles.
+ * - COMMITTEE scope grants access ONLY to members in actor's active committee.
+ * - OWN scope grants access ONLY to the actor's own linked member profile.
  */
 export function canAccessMemberProfile(
   actor: AuthPrincipal,
   member: { userId: string | null; activeCommitteeId: string | null },
 ): boolean {
-  if (hasPermission(actor, PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL)) {
-    return true;
-  }
-
   if (
-    member.activeCommitteeId &&
-    hasPermission(actor, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE, {
-      committeeId: member.activeCommitteeId,
+    can(actor, PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW, {
+      ...(member.userId ? { ownerUserId: member.userId } : {}),
+      ...(member.activeCommitteeId ? { committeeId: member.activeCommitteeId } : {}),
     })
   ) {
     return true;
@@ -78,7 +76,7 @@ export function canAccessMemberProfile(
 
   if (
     member.userId &&
-    hasPermission(actor, PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN, {
+    can(actor, PERMISSIONS.PROFILE_OWN_VIEW, {
       ownerUserId: member.userId,
     })
   ) {

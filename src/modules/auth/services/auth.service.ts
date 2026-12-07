@@ -3,7 +3,7 @@ import { AccountStatus, AuditResult, PasswordResetRequestStatus } from "@/genera
 import { AuthenticationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
-import { assertPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import { assertPermission, can, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
 import {
   generateOpaqueToken,
   hashOpaqueToken,
@@ -29,6 +29,7 @@ import {
   consumeRateLimit,
 } from "./rate-limit.service";
 import {
+  buildAuthPrincipalForUser,
   createSession,
   logoutCurrentSession,
   revokeAllUserSessions,
@@ -43,6 +44,7 @@ const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes (Q1 requiremen
 export type AuthErrorCode =
   | "INVALID_CREDENTIALS"
   | "ACCOUNT_INACTIVE"
+  | "ACCOUNT_FROZEN"
   | "ACCOUNT_SUSPENDED"
   | "ACCOUNT_DISABLED"
   | "RATE_LIMITED"
@@ -100,22 +102,17 @@ export async function loginUser(
   }
 
   const prisma = getPrismaClient();
+  const isEmailIdentifier = username.includes("@");
   const user = await prisma.user.findUnique({
-    where: { username },
-    include: {
-      userRoles: {
-        include: {
-          role: {
-            include: {
-              rolePermissions: {
-                include: {
-                  permission: { select: { key: true } },
-                },
-              },
-            },
-          },
-        },
-      },
+    where: isEmailIdentifier ? { email: username } : { username },
+    select: {
+      id: true,
+      username: true,
+      email: true,
+      displayName: true,
+      passwordHash: true,
+      status: true,
+      memberProfile: { select: { status: true } },
     },
   });
 
@@ -186,6 +183,23 @@ export async function loginUser(
     return { ok: false, errorCode: "ACCOUNT_INACTIVE" };
   }
 
+  if (user.status === AccountStatus.FROZEN || user.memberProfile?.status === "INACTIVE") {
+    await recordAuditEvent({
+      actorUserId: user.id,
+      action: "AUTH_LOGIN_BLOCKED_STATUS",
+      targetType: "User",
+      targetId: user.id,
+      result: AuditResult.DENIED,
+      ipAddress: meta.ipAddress ?? null,
+      userAgent: meta.userAgent ?? null,
+      metadata: {
+        accountStatus: user.status,
+        membershipStatus: user.memberProfile?.status ?? null,
+      },
+    });
+    return { ok: false, errorCode: "ACCOUNT_FROZEN" };
+  }
+
   if (user.status === AccountStatus.SUSPENDED) {
     await recordAuditEvent({
       actorUserId: user.id,
@@ -246,9 +260,8 @@ export async function loginUser(
     metadata: { rememberMe },
   });
 
-  const hasAdminAccess = user.userRoles.some((ur) =>
-    ur.role.rolePermissions.some((rp) => rp.permission.key === PERMISSIONS.ADMIN_DASHBOARD_VIEW),
-  );
+  const principal = await buildAuthPrincipalForUser(user.id);
+  const hasAdminAccess = principal ? can(principal, PERMISSIONS.ADMIN_DASHBOARD_VIEW) : false;
 
   return {
     ok: true,
@@ -269,7 +282,7 @@ export async function issueAccountActivationToken(
   targetUserId: string,
   meta: SessionRequestMeta,
 ): Promise<{ rawToken: string; expiresAt: Date }> {
-  assertPermission(actor, PERMISSIONS.AUTH_ACCOUNT_ACTIVATE);
+  assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
 
   const prisma = getPrismaClient();
   const user = await prisma.user.findUnique({ where: { id: targetUserId } });
@@ -434,8 +447,9 @@ export async function requestPasswordReset(
   }
 
   const prisma = getPrismaClient();
+  const isEmailIdentifier = parsed.data.username.includes("@");
   const user = await prisma.user.findUnique({
-    where: { username: parsed.data.username },
+    where: isEmailIdentifier ? { email: parsed.data.username } : { username: parsed.data.username },
     select: { id: true, status: true },
   });
 
@@ -495,7 +509,7 @@ export async function approvePasswordResetRequest(
   requestId: string,
   meta: SessionRequestMeta,
 ): Promise<{ rawToken: string; expiresAt: Date }> {
-  assertPermission(actor, PERMISSIONS.AUTH_RECOVERY_APPROVE);
+  assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
 
   const prisma = getPrismaClient();
   const request = await prisma.passwordResetRequest.findUnique({

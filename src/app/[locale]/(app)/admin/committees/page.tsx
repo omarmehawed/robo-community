@@ -42,7 +42,7 @@ export default async function AdminCommitteesPage({ params }: AdminCommitteesPag
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/committees`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.COMMITTEES_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">

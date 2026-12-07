@@ -9,7 +9,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminCompetitionsDashboardData } from "@/modules/competitions-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
-import { CreateCompetitionForm } from "./_components/competitions-forms";
+import { CreateCompetitionDialog } from "./_components/competitions-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export default async function AdminCompetitionsPage({ params, searchParams }: Pa
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/competitions`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -66,6 +66,11 @@ export default async function AdminCompetitionsPage({ params, searchParams }: Pa
           isAr
             ? "إدارة المسابقات المستقلة عن الفعاليات، المشاركات الفردية والفرق، المراحل، التسليمات الخاصة، والنتائج الموثّقة."
             : "Independent competitions lifecycle, individual & team participation, optional stages, private R2 submissions, and verified results."
+        }
+        actions={
+          canCreate ? (
+            <CreateCompetitionDialog locale={locale} committees={data.committees} />
+          ) : null
         }
       />
 
@@ -123,17 +128,6 @@ export default async function AdminCompetitionsPage({ params, searchParams }: Pa
           </CardContent>
         </Card>
       </Grid>
-
-      {canCreate ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{isAr ? "إنشاء مسابقة جديدة" : "Create New Competition"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CreateCompetitionForm locale={locale} committees={data.committees} />
-          </CardContent>
-        </Card>
-      ) : null}
 
       <Card>
         <CardHeader>

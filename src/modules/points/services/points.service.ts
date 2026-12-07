@@ -7,10 +7,21 @@ import {
   type PointTransactionType,
   type RankKey,
 } from "@/generated/prisma/client";
+import {
+  CACHE_TAGS,
+  createPublicCachedQuery,
+  invalidatePublicCache,
+} from "@/lib/cache/public-cache";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
-import { type AuthPrincipal, assertPermission, PERMISSIONS } from "@/modules/rbac";
+import {
+  type AuthPrincipal,
+  assertPermission,
+  PERMISSIONS,
+  resolveQueryScope,
+} from "@/modules/rbac";
 
 export interface LedgerEntryLike {
   amount: number;
@@ -98,19 +109,28 @@ export const createAchievementSchema = z.object({
   isPublic: z.boolean().default(false),
 });
 
+const getCachedRankDefinitions = createPublicCachedQuery(
+  async () => {
+    const prisma = getPrismaClient();
+    return prisma.rankDefinition.findMany({ orderBy: { sortOrder: "asc" } });
+  },
+  ["ref-rank-definitions"],
+  { tags: [CACHE_TAGS.RANKS], revalidate: 3600 },
+);
+
 async function recalculateAutoRankForMember(memberId: string, actorUserId: string | null) {
   const prisma = getPrismaClient();
-  const [txs, achCount, defs, currentRank] = await Promise.all([
-    prisma.pointTransaction.findMany({
+  const [approvedSum, achCount, defs, currentRank] = await Promise.all([
+    prisma.pointTransaction.aggregate({
       where: { memberId, status: "APPROVED" },
-      select: { amount: true, status: true },
+      _sum: { amount: true },
     }),
     prisma.achievement.count({ where: { memberId, approvalStatus: "APPROVED" } }),
-    prisma.rankDefinition.findMany(),
+    getCachedRankDefinitions(),
     prisma.memberRankHistory.findFirst({ where: { memberId, endedAt: null } }),
   ]);
 
-  const { approvedBalance } = computePointsBalances(txs);
+  const approvedBalance = approvedSum._sum.amount ?? 0;
   const eligible = determineEligibleRank(approvedBalance, achCount, defs);
   if (!eligible || currentRank?.rankKey === eligible) return;
 
@@ -139,8 +159,6 @@ export async function submitPointTransaction(
   rawInput: z.infer<typeof submitPointSchema>,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.POINTS_SUBMIT);
-
   const parsed = submitPointSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid point transaction.");
@@ -148,8 +166,16 @@ export async function submitPointTransaction(
 
   const data = parsed.data;
   const prisma = getPrismaClient();
-  const member = await prisma.member.findUnique({ where: { id: data.memberId } });
+  const member = await prisma.member.findUnique({
+    where: { id: data.memberId },
+    include: { committeeMemberships: { where: { endedAt: null }, take: 1 } },
+  });
   if (!member) throw new NotFoundError("Member not found.");
+
+  const memberCommitteeId = member.committeeMemberships[0]?.committeeId ?? null;
+  assertPermission(actor, PERMISSIONS.POINTS_SUBMIT, {
+    ...(memberCommitteeId ? { committeeId: memberCommitteeId } : {}),
+  });
 
   if (data.sourceRefKey) {
     const dup = await prisma.pointTransaction.findFirst({
@@ -196,13 +222,18 @@ export async function reviewPointTransaction(
   input: { transactionId: string; decision: "APPROVED" | "REJECTED"; reviewNote?: string },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.POINTS_APPROVE);
-
   const prisma = getPrismaClient();
   const existing = await prisma.pointTransaction.findUnique({
     where: { id: input.transactionId },
   });
   if (!existing) throw new NotFoundError("Point transaction not found.");
+  const targetMembership = await prisma.committeeMembership.findFirst({
+    where: { memberId: existing.memberId, endedAt: null },
+    select: { committeeId: true },
+  });
+  assertPermission(actor, PERMISSIONS.POINTS_APPROVE, {
+    ...(targetMembership?.committeeId ? { committeeId: targetMembership.committeeId } : {}),
+  });
   if (existing.status !== "PENDING") {
     throw new ConflictError("Only PENDING point transactions can be reviewed.");
   }
@@ -241,7 +272,7 @@ export async function createCompensatingCorrection(
   rawInput: z.infer<typeof correctionSchema>,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.POINTS_APPROVE);
+  assertPermission(actor, PERMISSIONS.POINTS_CORRECT);
 
   const parsed = correctionSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -299,7 +330,7 @@ export async function updateRankDefinition(
   rawInput: z.infer<typeof rankConfigSchema>,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.POINTS_APPROVE);
+  assertPermission(actor, PERMISSIONS.RANKS_MANAGE);
 
   const parsed = rankConfigSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -315,6 +346,8 @@ export async function updateRankDefinition(
       autoPromotionEnabled: parsed.data.autoPromotionEnabled,
     },
   });
+
+  invalidatePublicCache(CACHE_TAGS.RANKS);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -335,12 +368,14 @@ export async function createAchievement(
   rawInput: z.infer<typeof createAchievementSchema>,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.ACHIEVEMENTS_MANAGE);
-
   const parsed = createAchievementSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid achievement details.");
   }
+
+  assertPermission(actor, PERMISSIONS.ACHIEVEMENTS_CREATE, {
+    ...(parsed.data.committeeId ? { committeeId: parsed.data.committeeId } : {}),
+  });
 
   const achievedAt = new Date(parsed.data.achievedAt);
   if (Number.isNaN(achievedAt.getTime())) {
@@ -400,6 +435,8 @@ export async function reviewAchievement(
     await recalculateAutoRankForMember(updated.memberId, actor.userId);
   }
 
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_ACHIEVEMENTS);
+
   await recordAuditEvent({
     actorUserId: actor.userId,
     action: "ACHIEVEMENT_REVIEWED",
@@ -414,30 +451,91 @@ export async function reviewAchievement(
   return updated;
 }
 
-export async function getAdminPointsDashboardData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.POINTS_VIEW_ALL);
+export async function getAdminPointsDashboardData(
+  actor: AuthPrincipal,
+  query?: { page?: number; pageSize?: number },
+) {
+  const scope = resolveQueryScope(actor, PERMISSIONS.POINTS_VIEW);
+  const { page, pageSize, skip, take } = normalizePagination({
+    page: query?.page,
+    pageSize: query?.pageSize,
+  });
 
   const prisma = getPrismaClient();
-  const [transactions, ranks, achievements, members] = await Promise.all([
-    prisma.pointTransaction.findMany({ orderBy: { createdAt: "desc" }, take: 80 }),
-    prisma.rankDefinition.findMany({ orderBy: { sortOrder: "asc" } }),
-    prisma.achievement.findMany({ orderBy: { achievedAt: "desc" }, take: 50 }),
-    prisma.member.findMany({
-      orderBy: { fullNameEn: "asc" },
-      select: { id: true, memberCode: true, fullNameEn: true, fullNameAr: true, status: true },
-    }),
-  ]);
+  const members = await prisma.member.findMany({
+    where:
+      scope.mode === "COMMITTEE"
+        ? {
+            status: "ACTIVE",
+            committeeMemberships: { some: { endedAt: null, committeeId: scope.committeeId } },
+          }
+        : scope.mode === "OWN"
+          ? { userId: actor.userId }
+          : { status: "ACTIVE" },
+    orderBy: { fullNameEn: "asc" },
+    select: { id: true, memberCode: true, fullNameEn: true, fullNameAr: true, status: true },
+  });
+
+  const scopedMemberIds = members.map((m) => m.id);
+  const memberFilter = scope.mode === "GLOBAL" ? {} : { memberId: { in: scopedMemberIds } };
+  const achievementWhere =
+    scope.mode === "COMMITTEE"
+      ? {
+          OR: [{ committeeId: scope.committeeId }, { memberId: { in: scopedMemberIds } }],
+        }
+      : scope.mode === "OWN"
+        ? { memberId: { in: scopedMemberIds } }
+        : {};
+
+  const [txAggregates, totalTransactions, transactions, ranks, achievements, approvedAchievements] =
+    await Promise.all([
+      prisma.pointTransaction.groupBy({
+        by: ["status"],
+        where: memberFilter,
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      prisma.pointTransaction.count({ where: memberFilter }),
+      prisma.pointTransaction.findMany({
+        where: memberFilter,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take,
+      }),
+      getCachedRankDefinitions(),
+      prisma.achievement.findMany({
+        where: achievementWhere,
+        orderBy: [{ achievedAt: "desc" }, { id: "desc" }],
+        take: pageSize,
+      }),
+      prisma.achievement.count({
+        where: { ...achievementWhere, approvalStatus: "APPROVED" },
+      }),
+    ]);
+
+  let totalApprovedPoints = 0;
+  let totalPendingPoints = 0;
+  let pendingCount = 0;
+  for (const row of txAggregates) {
+    if (row.status === "APPROVED") {
+      totalApprovedPoints = row._sum.amount ?? 0;
+    } else if (row.status === "PENDING") {
+      totalPendingPoints = row._sum.amount ?? 0;
+      pendingCount = row._count._all;
+    }
+  }
 
   const memberMap = new Map(members.map((m) => [m.id, m]));
-  const balances = computePointsBalances(transactions);
+  const pagination = buildPaginationMeta(totalTransactions, page, pageSize);
 
   return {
     stats: {
-      totalApprovedPoints: balances.approvedBalance,
-      totalPendingPoints: balances.pendingBalance,
-      pendingCount: transactions.filter((t) => t.status === "PENDING").length,
-      approvedAchievements: achievements.filter((a) => a.approvalStatus === "APPROVED").length,
+      totalApprovedPoints,
+      totalPendingPoints,
+      pendingCount,
+      approvedAchievements,
     },
+    pagination,
     transactions: transactions.map((t) => ({
       ...t,
       member: memberMap.get(t.memberId) ?? null,
@@ -452,7 +550,7 @@ export async function getAdminPointsDashboardData(actor: AuthPrincipal) {
 }
 
 export async function getMemberOwnPointsData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.POINTS_VIEW_OWN);
+  assertPermission(actor, PERMISSIONS.POINTS_VIEW, { ownerUserId: actor.userId });
 
   const prisma = getPrismaClient();
   const member = await prisma.member.findUnique({ where: { userId: actor.userId } });
@@ -494,12 +592,12 @@ export async function getMemberOwnPointsData(actor: AuthPrincipal) {
   };
 }
 
-export async function getPublicApprovedAchievementsFromDb() {
-  try {
+const fetchPublicApprovedAchievementsCached = createPublicCachedQuery(
+  async () => {
     const prisma = getPrismaClient();
-    return await prisma.achievement.findMany({
+    return prisma.achievement.findMany({
       where: { approvalStatus: "APPROVED", isPublic: true },
-      orderBy: { achievedAt: "desc" },
+      orderBy: [{ achievedAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
         titleEn: true,
@@ -510,7 +608,16 @@ export async function getPublicApprovedAchievementsFromDb() {
         achievedAt: true,
         evidenceUrl: true,
       },
+      take: 50,
     });
+  },
+  ["public-approved-achievements"],
+  { tags: [CACHE_TAGS.PUBLIC_ACHIEVEMENTS], revalidate: 120 },
+);
+
+export async function getPublicApprovedAchievementsFromDb() {
+  try {
+    return await fetchPublicApprovedAchievementsCached();
   } catch {
     return [];
   }

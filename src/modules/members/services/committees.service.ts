@@ -1,22 +1,48 @@
 import "server-only";
-import { NotFoundError } from "@/lib/errors";
+import { FunctionalRoleKey } from "@/generated/prisma/client";
+import { AuthorizationError, NotFoundError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
-import { assertPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import { PERMISSIONS, resolveQueryScope, type AuthPrincipal } from "@/modules/rbac";
 
 export async function listCommitteesWithStats(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL);
+  const scope = resolveQueryScope(actor, PERMISSIONS.COMMITTEES_VIEW);
 
   const prisma = getPrismaClient();
   const committees = await prisma.committee.findMany({
+    where:
+      scope.mode === "COMMITTEE"
+        ? { id: scope.committeeId }
+        : scope.mode === "OWN"
+          ? { id: "__none__" }
+          : {},
     orderBy: { code: "asc" },
-    include: {
-      memberships: {
-        where: { endedAt: null, member: { status: "ACTIVE" } },
-        select: { id: true },
+    select: {
+      id: true,
+      code: true,
+      slug: true,
+      nameEn: true,
+      nameAr: true,
+      descriptionEn: true,
+      descriptionAr: true,
+      category: true,
+      isActive: true,
+      _count: {
+        select: {
+          memberships: {
+            where: { endedAt: null, member: { status: "ACTIVE" } },
+          },
+        },
       },
-      leadershipAssignments: {
-        where: { endedAt: null, member: { status: "ACTIVE" } },
-        include: {
+      functionalRoleAssignments: {
+        where: {
+          endedAt: null,
+          member: { status: "ACTIVE" },
+          roleKey: {
+            in: [FunctionalRoleKey.COMMITTEE_HEAD, FunctionalRoleKey.COMMITTEE_VICE_HEAD],
+          },
+        },
+        select: {
+          roleKey: true,
           member: {
             select: { id: true, fullNameEn: true, fullNameAr: true, memberCode: true },
           },
@@ -27,9 +53,11 @@ export async function listCommitteesWithStats(actor: AuthPrincipal) {
 
   return committees.map((c) => {
     const head =
-      c.leadershipAssignments.find((l) => l.position === "COMMITTEE_HEAD")?.member ?? null;
+      c.functionalRoleAssignments.find((l) => l.roleKey === FunctionalRoleKey.COMMITTEE_HEAD)
+        ?.member ?? null;
     const viceHead =
-      c.leadershipAssignments.find((l) => l.position === "COMMITTEE_VICE_HEAD")?.member ?? null;
+      c.functionalRoleAssignments.find((l) => l.roleKey === FunctionalRoleKey.COMMITTEE_VICE_HEAD)
+        ?.member ?? null;
 
     return {
       id: c.id,
@@ -41,7 +69,7 @@ export async function listCommitteesWithStats(actor: AuthPrincipal) {
       descriptionAr: c.descriptionAr,
       category: c.category,
       isActive: c.isActive,
-      activeMemberCount: c.memberships.length,
+      activeMemberCount: c._count.memberships,
       head,
       viceHead,
     };
@@ -49,7 +77,7 @@ export async function listCommitteesWithStats(actor: AuthPrincipal) {
 }
 
 export async function getCommitteeDetailBySlug(actor: AuthPrincipal, slug: string) {
-  assertPermission(actor, PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL);
+  const scope = resolveQueryScope(actor, PERMISSIONS.COMMITTEES_VIEW);
 
   const prisma = getPrismaClient();
   const committee = await prisma.committee.findUnique({
@@ -70,7 +98,12 @@ export async function getCommitteeDetailBySlug(actor: AuthPrincipal, slug: strin
           },
         },
       },
-      leadershipAssignments: {
+      functionalRoleAssignments: {
+        where: {
+          roleKey: {
+            in: [FunctionalRoleKey.COMMITTEE_HEAD, FunctionalRoleKey.COMMITTEE_VICE_HEAD],
+          },
+        },
         orderBy: { startedAt: "desc" },
         include: {
           member: {
@@ -85,23 +118,27 @@ export async function getCommitteeDetailBySlug(actor: AuthPrincipal, slug: strin
     throw new NotFoundError("Committee not found.");
   }
 
+  if (scope.mode === "COMMITTEE" && scope.committeeId !== committee.id) {
+    throw new AuthorizationError("You do not have permission to view this committee.");
+  }
+
   const activeMembers = committee.memberships.filter(
     (m) => m.endedAt === null && m.member.status === "ACTIVE",
   );
   const historicalMembers = committee.memberships.filter((m) => m.endedAt !== null);
   const activeHead =
-    committee.leadershipAssignments.find(
-      (l) => l.endedAt === null && l.position === "COMMITTEE_HEAD",
+    committee.functionalRoleAssignments.find(
+      (l) => l.endedAt === null && l.roleKey === FunctionalRoleKey.COMMITTEE_HEAD,
     ) ?? null;
   const activeViceHead =
-    committee.leadershipAssignments.find(
-      (l) => l.endedAt === null && l.position === "COMMITTEE_VICE_HEAD",
+    committee.functionalRoleAssignments.find(
+      (l) => l.endedAt === null && l.roleKey === FunctionalRoleKey.COMMITTEE_VICE_HEAD,
     ) ?? null;
 
   return {
     committee,
-    activeHead,
-    activeViceHead,
+    activeHead: activeHead ? { ...activeHead, position: activeHead.roleKey } : null,
+    activeViceHead: activeViceHead ? { ...activeViceHead, position: activeViceHead.roleKey } : null,
     activeMembers,
     historicalMembers,
   };

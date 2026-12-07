@@ -1,14 +1,22 @@
 import "server-only";
 import {
+  AccountStatus,
   AuditResult,
-  type LeadershipPosition,
+  FunctionalRoleKey,
   type MembershipStatus,
   type Prisma,
 } from "@/generated/prisma/client";
+import { CACHE_TAGS, invalidatePublicCache } from "@/lib/cache/public-cache";
 import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
-import { assertPermission, hasPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import {
+  assertPermission,
+  PERMISSIONS,
+  resolveQueryScope,
+  type AuthPrincipal,
+} from "@/modules/rbac";
 import {
   changeMemberStatusSchema,
   createMemberSchema,
@@ -25,7 +33,7 @@ export interface MemberListQuery {
   search?: string;
   committeeSlug?: string;
   status?: MembershipStatus | "ALL";
-  position?: LeadershipPosition | "MEMBER_ONLY" | "ALL";
+  position?: FunctionalRoleKey | "MEMBER_ONLY" | "ALL";
   page?: number;
   pageSize?: number;
 }
@@ -45,7 +53,7 @@ export interface MemberListItem {
     nameEn: string;
     nameAr: string;
   } | null;
-  activeLeadership: { position: LeadershipPosition; committeeCode: string | null }[];
+  activeLeadership: { position: FunctionalRoleKey; committeeCode: string | null }[];
 }
 
 export interface MemberListResult {
@@ -65,30 +73,30 @@ export async function listMembers(
   actor: AuthPrincipal,
   query: MemberListQuery,
 ): Promise<MemberListResult> {
-  const canViewAll = hasPermission(actor, PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL);
-  const canViewCommittee = hasPermission(actor, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE);
+  const scope = resolveQueryScope(actor, PERMISSIONS.MEMBERS_DIRECTORY_VIEW);
 
-  if (!canViewAll && !canViewCommittee) {
-    throw new AuthorizationError("You do not have permission to view member listings.");
-  }
+  const { page, pageSize, skip, take } = normalizePagination({
+    page: query.page,
+    pageSize: query.pageSize,
+  });
 
-  const pageSize = Math.min(Math.max(query.pageSize ?? 20, 5), 100);
-  const page = Math.max(query.page ?? 1, 1);
-  const skip = (page - 1) * pageSize;
-
-  const where: Prisma.MemberWhereInput = {};
-
-  if (!canViewAll && actor.assignedCommitteeId) {
-    where.committeeMemberships = {
-      some: { committeeId: actor.assignedCommitteeId, endedAt: null },
+  const baseScopeWhere: Prisma.MemberWhereInput = {};
+  if (scope.mode === "COMMITTEE") {
+    baseScopeWhere.committeeMemberships = {
+      some: { committeeId: scope.committeeId, endedAt: null },
     };
+  } else if (scope.mode === "OWN") {
+    baseScopeWhere.userId = actor.userId;
   }
+
+  const where: Prisma.MemberWhereInput = { ...baseScopeWhere };
 
   if (query.status && query.status !== "ALL") {
     where.status = query.status;
   }
 
-  if (query.committeeSlug && query.committeeSlug !== "ALL") {
+  // Only GLOBAL-scoped actors may filter by an arbitrary committeeSlug; COMMITTEE-scoped actors stay locked to their committee
+  if (scope.mode === "GLOBAL" && query.committeeSlug && query.committeeSlug !== "ALL") {
     where.committeeMemberships = {
       some: { endedAt: null, committee: { slug: query.committeeSlug } },
     };
@@ -96,9 +104,21 @@ export async function listMembers(
 
   if (query.position && query.position !== "ALL") {
     if (query.position === "MEMBER_ONLY") {
-      where.leadershipAssignments = { none: { endedAt: null } };
+      where.functionalRoleAssignments = {
+        none: {
+          endedAt: null,
+          roleKey: {
+            in: [
+              FunctionalRoleKey.BOARD_HEAD,
+              FunctionalRoleKey.BOARD_VICE_HEAD,
+              FunctionalRoleKey.COMMITTEE_HEAD,
+              FunctionalRoleKey.COMMITTEE_VICE_HEAD,
+            ],
+          },
+        },
+      };
     } else {
-      where.leadershipAssignments = { some: { endedAt: null, position: query.position } };
+      where.functionalRoleAssignments = { some: { endedAt: null, roleKey: query.position } };
     }
   }
 
@@ -113,36 +133,56 @@ export async function listMembers(
   }
 
   const prisma = getPrismaClient();
-  const [totalCount, rows, activeCount, inactiveCount, alumniCount] = await Promise.all([
+  const [totalCount, rows, statusCounts] = await Promise.all([
     prisma.member.count({ where }),
     prisma.member.findMany({
       where,
-      orderBy: [{ status: "asc" }, { joinedAt: "desc" }],
+      orderBy: [{ status: "asc" }, { joinedAt: "desc" }, { id: "desc" }],
       skip,
-      take: pageSize,
-      include: {
+      take,
+      select: {
+        id: true,
+        memberCode: true,
+        fullNameEn: true,
+        fullNameAr: true,
+        status: true,
+        joinedAt: true,
         user: { select: { username: true } },
         committeeMemberships: {
           where: { endedAt: null },
-          include: {
+          select: {
             committee: {
               select: { id: true, slug: true, code: true, nameEn: true, nameAr: true },
             },
           },
           take: 1,
         },
-        leadershipAssignments: {
+        functionalRoleAssignments: {
           where: { endedAt: null },
-          include: {
+          select: {
+            roleKey: true,
             committee: { select: { code: true } },
           },
         },
       },
     }),
-    prisma.member.count({ where: { status: "ACTIVE" } }),
-    prisma.member.count({ where: { status: "INACTIVE" } }),
-    prisma.member.count({ where: { status: "ALUMNI" } }),
+    prisma.member.groupBy({
+      by: ["status"],
+      where: baseScopeWhere,
+      _count: { _all: true },
+    }),
   ]);
+
+  let activeCount = 0;
+  let inactiveCount = 0;
+  let alumniCount = 0;
+  for (const row of statusCounts) {
+    if (row.status === "ACTIVE") activeCount = row._count._all;
+    else if (row.status === "INACTIVE") inactiveCount = row._count._all;
+    else if (row.status === "ALUMNI") alumniCount = row._count._all;
+  }
+
+  const meta = buildPaginationMeta(totalCount, page, pageSize);
 
   return {
     items: rows.map((row) => ({
@@ -154,15 +194,15 @@ export async function listMembers(
       status: row.status,
       joinedAt: row.joinedAt,
       activeCommittee: row.committeeMemberships[0]?.committee ?? null,
-      activeLeadership: row.leadershipAssignments.map((l) => ({
-        position: l.position,
+      activeLeadership: row.functionalRoleAssignments.map((l) => ({
+        position: l.roleKey,
         committeeCode: l.committee?.code ?? null,
       })),
     })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+    totalCount: meta.totalCount,
+    page: meta.page,
+    pageSize: meta.pageSize,
+    totalPages: meta.totalPages,
     summary: {
       active: activeCount,
       inactive: inactiveCount,
@@ -183,7 +223,7 @@ export async function getMemberProfileById(actor: AuthPrincipal, memberId: strin
           committee: { select: { id: true, slug: true, code: true, nameEn: true, nameAr: true } },
         },
       },
-      leadershipAssignments: {
+      functionalRoleAssignments: {
         orderBy: { startedAt: "desc" },
         include: {
           committee: { select: { id: true, slug: true, code: true, nameEn: true, nameAr: true } },
@@ -210,10 +250,16 @@ export async function getMemberProfileById(actor: AuthPrincipal, memberId: strin
     throw new AuthorizationError("You do not have permission to view this private member profile.");
   }
 
+  const mappedAssignments = member.functionalRoleAssignments.map((a) => ({
+    ...a,
+    position: a.roleKey,
+  }));
+
   return {
     ...member,
+    leadershipAssignments: mappedAssignments,
     activeCommittee: activeMembership?.committee ?? null,
-    activeLeadership: member.leadershipAssignments.filter((l) => l.endedAt === null),
+    activeLeadership: mappedAssignments.filter((l) => l.endedAt === null),
   };
 }
 
@@ -222,7 +268,7 @@ export async function createMemberRecord(
   rawInput: CreateMemberInput,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.MEMBERS_RECORD_CREATE);
+  assertPermission(actor, PERMISSIONS.MEMBERS_CREATE);
 
   const parsed = createMemberSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -237,7 +283,11 @@ export async function createMemberRecord(
   }
 
   const prisma = getPrismaClient();
-  const existing = await prisma.member.findUnique({ where: { memberCode: data.memberCode } });
+  const [existing, committeeMemberRole] = await Promise.all([
+    prisma.member.findUnique({ where: { memberCode: data.memberCode } }),
+    prisma.functionalRole.findUnique({ where: { key: FunctionalRoleKey.COMMITTEE_MEMBER } }),
+  ]);
+
   if (existing) {
     throw new ConflictError(`Member ID ${data.memberCode} already exists.`);
   }
@@ -273,6 +323,19 @@ export async function createMemberRecord(
           reason: "Initial committee assignment",
         },
       });
+
+      if (data.status === "ACTIVE" && committeeMemberRole) {
+        await tx.functionalRoleAssignment.create({
+          data: {
+            memberId: member.id,
+            functionalRoleId: committeeMemberRole.id,
+            roleKey: FunctionalRoleKey.COMMITTEE_MEMBER,
+            committeeId,
+            assignedById: actor.userId,
+            notes: "Initial committee member functional role",
+          },
+        });
+      }
     }
 
     return member;
@@ -298,14 +361,24 @@ export async function updateMemberRecord(
   rawInput: UpdateMemberInput,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.MEMBERS_RECORD_UPDATE);
+  const prisma = getPrismaClient();
+  const target = await prisma.member.findUnique({
+    where: { id: memberId },
+    include: { committeeMemberships: { where: { endedAt: null }, take: 1 } },
+  });
+  if (!target) throw new NotFoundError("Member not found.");
+
+  assertPermission(actor, PERMISSIONS.MEMBERS_UPDATE, {
+    ...(target.committeeMemberships[0]?.committeeId
+      ? { committeeId: target.committeeMemberships[0].committeeId }
+      : {}),
+  });
 
   const parsed = updateMemberSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new ValidationError(parsed.error.issues[0]?.message ?? "Invalid member details.");
   }
 
-  const prisma = getPrismaClient();
   const updated = await prisma.member.update({
     where: { id: memberId },
     data: {
@@ -331,14 +404,15 @@ export async function updateMemberRecord(
 
 /**
  * Transactional committee transfer preserving full historical accuracy.
- * Never deletes previous committee assignments.
+ * Closes previous committee membership & committee-bound FunctionalRoleAssignment,
+ * then assigns COMMITTEE_MEMBER on the new committee (Board roles stay untouched).
  */
 export async function transferMemberCommittee(
   actor: AuthPrincipal,
   rawInput: TransferCommitteeInput,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.MEMBERS_RECORD_UPDATE);
+  assertPermission(actor, PERMISSIONS.MEMBERS_COMMITTEE_TRANSFER);
 
   const parsed = transferCommitteeSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -348,14 +422,16 @@ export async function transferMemberCommittee(
   const { memberId, targetCommitteeId, reason } = parsed.data;
   const prisma = getPrismaClient();
 
-  const [member, committee] = await Promise.all([
+  const [member, committee, committeeMemberRole] = await Promise.all([
     prisma.member.findUnique({
       where: { id: memberId },
       include: {
         committeeMemberships: { where: { endedAt: null } },
+        functionalRoleAssignments: { where: { endedAt: null } },
       },
     }),
     prisma.committee.findUnique({ where: { id: targetCommitteeId } }),
+    prisma.functionalRole.findUnique({ where: { key: FunctionalRoleKey.COMMITTEE_MEMBER } }),
   ]);
 
   if (!member) throw new NotFoundError("Member not found.");
@@ -368,6 +444,11 @@ export async function transferMemberCommittee(
     throw new ConflictError("Member is already an active member of this committee.");
   }
 
+  const activeBoardRole = member.functionalRoleAssignments.find(
+    (a) =>
+      a.roleKey === FunctionalRoleKey.BOARD_HEAD || a.roleKey === FunctionalRoleKey.BOARD_VICE_HEAD,
+  );
+
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     // 1. Preserve & end any active committee assignment
@@ -376,19 +457,25 @@ export async function transferMemberCommittee(
         where: { id: currentActive.id },
         data: { endedAt: now },
       });
-
-      // Also end any committee-specific leadership tied to the previous committee
-      await tx.leadershipAssignment.updateMany({
-        where: {
-          memberId,
-          committeeId: currentActive.committeeId,
-          endedAt: null,
-        },
-        data: { endedAt: now },
-      });
     }
 
-    // 2. Create the new active committee assignment
+    // 2. End any committee-bound functional role (Head, Vice Head, Member)
+    await tx.functionalRoleAssignment.updateMany({
+      where: {
+        memberId,
+        endedAt: null,
+        roleKey: {
+          in: [
+            FunctionalRoleKey.COMMITTEE_HEAD,
+            FunctionalRoleKey.COMMITTEE_VICE_HEAD,
+            FunctionalRoleKey.COMMITTEE_MEMBER,
+          ],
+        },
+      },
+      data: { endedAt: now },
+    });
+
+    // 3. Create the new active committee assignment
     await tx.committeeMembership.create({
       data: {
         memberId,
@@ -398,7 +485,25 @@ export async function transferMemberCommittee(
         reason: reason || "Committee transfer",
       },
     });
+
+    // 4. Assign COMMITTEE_MEMBER on the target committee unless member holds a community-wide Board role
+    if (!activeBoardRole && committeeMemberRole) {
+      await tx.functionalRoleAssignment.create({
+        data: {
+          memberId,
+          userId: member.userId,
+          functionalRoleId: committeeMemberRole.id,
+          roleKey: FunctionalRoleKey.COMMITTEE_MEMBER,
+          committeeId: targetCommitteeId,
+          startedAt: now,
+          assignedById: actor.userId,
+          notes: "Assigned Committee Member upon committee transfer",
+        },
+      });
+    }
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -417,16 +522,20 @@ export async function transferMemberCommittee(
 }
 
 /**
- * Membership lifecycle transition (ACTIVE / INACTIVE / ALUMNI).
- * Transitioning to INACTIVE or ALUMNI ends active committee & leadership assignments
- * while preserving all historical records (never deletes the member).
+ * Transactional MembershipStatus lifecycle transitions (ACTIVE / INACTIVE / ALUMNI):
+ * - ACTIVE -> INACTIVE: freezes linked User account (AccountStatus.FROZEN), revokes all active
+ *   sessions, closes active committee & functional role assignments, preserves all history & overrides.
+ * - ACTIVE -> ALUMNI: keeps User account ACTIVE (historical OWN read-only access), closes active
+ *   committee & functional role assignments, preserves all history.
+ * - INACTIVE -> ACTIVE: restores AccountStatus.ACTIVE (if FROZEN), clears stale active external
+ *   overrides for admin re-validation, and does NOT auto-restore old committee/role assignments.
  */
 export async function changeMemberStatus(
   actor: AuthPrincipal,
   rawInput: ChangeMemberStatusInput,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.MEMBERS_RECORD_UPDATE);
+  assertPermission(actor, PERMISSIONS.MEMBERS_STATUS_UPDATE);
 
   const parsed = changeMemberStatusSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -435,7 +544,10 @@ export async function changeMemberStatus(
 
   const { memberId, newStatus, reason } = parsed.data;
   const prisma = getPrismaClient();
-  const member = await prisma.member.findUnique({ where: { id: memberId } });
+  const member = await prisma.member.findUnique({
+    where: { id: memberId },
+    include: { user: { select: { id: true, status: true } } },
+  });
   if (!member) throw new NotFoundError("Member not found.");
 
   if (member.status === newStatus) {
@@ -443,6 +555,10 @@ export async function changeMemberStatus(
   }
 
   const now = new Date();
+  let sessionsRevoked = 0;
+  let newAccountStatus: AccountStatus | null = null;
+  let clearedOverrides = 0;
+
   await prisma.$transaction(async (tx) => {
     await tx.member.update({
       where: { id: memberId },
@@ -459,18 +575,72 @@ export async function changeMemberStatus(
       },
     });
 
-    if (newStatus !== "ACTIVE") {
+    if (newStatus === "INACTIVE") {
       await tx.committeeMembership.updateMany({
         where: { memberId, endedAt: null },
         data: { endedAt: now },
       });
 
-      await tx.leadershipAssignment.updateMany({
+      await tx.functionalRoleAssignment.updateMany({
         where: { memberId, endedAt: null },
         data: { endedAt: now },
       });
+
+      if (member.user) {
+        newAccountStatus = AccountStatus.FROZEN;
+        await tx.user.update({
+          where: { id: member.user.id },
+          data: { status: AccountStatus.FROZEN },
+        });
+
+        const revoked = await tx.session.updateMany({
+          where: { userId: member.user.id, revokedAt: null },
+          data: { revokedAt: now },
+        });
+        sessionsRevoked = revoked.count;
+      }
+    } else if (newStatus === "ALUMNI") {
+      await tx.committeeMembership.updateMany({
+        where: { memberId, endedAt: null },
+        data: { endedAt: now },
+      });
+
+      await tx.functionalRoleAssignment.updateMany({
+        where: { memberId, endedAt: null },
+        data: { endedAt: now },
+      });
+
+      // Alumni retain ACTIVE login access if they were previously FROZEN/ACTIVE
+      if (member.user && member.user.status === AccountStatus.FROZEN) {
+        newAccountStatus = AccountStatus.ACTIVE;
+        await tx.user.update({
+          where: { id: member.user.id },
+          data: { status: AccountStatus.ACTIVE },
+        });
+      }
+    } else if (newStatus === "ACTIVE") {
+      if (member.user && member.user.status === AccountStatus.FROZEN) {
+        newAccountStatus = AccountStatus.ACTIVE;
+        await tx.user.update({
+          where: { id: member.user.id },
+          data: { status: AccountStatus.ACTIVE },
+        });
+
+        // Do not silently reactivate old external overrides; require explicit admin re-validation
+        const revokedOverrides = await tx.userPermissionOverride.updateMany({
+          where: { userId: member.user.id, revokedAt: null },
+          data: {
+            revokedAt: now,
+            revokedById: actor.userId,
+            revokedReason: "Cleared upon member reactivation for administrative re-validation",
+          },
+        });
+        clearedOverrides = revokedOverrides.count;
+      }
     }
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -480,6 +650,12 @@ export async function changeMemberStatus(
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
-    metadata: { previousStatus: member.status, newStatus },
+    metadata: {
+      previousStatus: member.status,
+      newStatus,
+      accountStatusTransition: newAccountStatus,
+      sessionsRevoked,
+      clearedOverrides,
+    },
   });
 }

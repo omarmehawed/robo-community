@@ -5,7 +5,7 @@ import {
   assertEligibleForLeadership,
   canAccessMemberProfile,
 } from "@/modules/members-server";
-import { PERMISSIONS, ROLE_KEYS, type AuthPrincipal } from "@/modules/rbac";
+import { PERMISSIONS, SYSTEM_ROLES, type AuthPrincipal } from "@/modules/rbac";
 
 describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privacy", () => {
   it("blocks Inactive and Alumni members from active committee assignments", () => {
@@ -15,7 +15,6 @@ describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privac
   });
 
   it("enforces strict Board vs Committee leadership eligibility rules", () => {
-    // Active member assigned as Board Head (no committeeId) -> allowed
     expect(() =>
       assertEligibleForLeadership({
         memberStatus: "ACTIVE",
@@ -25,7 +24,6 @@ describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privac
       }),
     ).not.toThrow();
 
-    // Board position tied to a committee -> rejected
     expect(() =>
       assertEligibleForLeadership({
         memberStatus: "ACTIVE",
@@ -35,7 +33,6 @@ describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privac
       }),
     ).toThrow(ConflictError);
 
-    // Committee Head must belong actively to that exact committee
     expect(() =>
       assertEligibleForLeadership({
         memberStatus: "ACTIVE",
@@ -54,7 +51,6 @@ describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privac
       }),
     ).toThrow(ConflictError);
 
-    // Alumni or Inactive cannot hold leadership
     expect(() =>
       assertEligibleForLeadership({
         memberStatus: "ALUMNI",
@@ -65,42 +61,78 @@ describe("Phase 6 — Organizational Rules, Leadership Integrity & Member Privac
     ).toThrow(ConflictError);
   });
 
-  it("enforces private member profile access across Admin, Committee Head, Vice Head, and Member", () => {
-    const admin: AuthPrincipal = {
-      userId: "u-admin",
-      username: "admin",
-      displayName: "Admin",
-      roles: [ROLE_KEYS.ADMIN],
-      permissions: [PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL],
+  it("enforces private member profile access across Board Head, Committee Head, Vice Head, and Member", () => {
+    const boardHead: AuthPrincipal = {
+      userId: "u-board",
+      username: "board.head",
+      displayName: "Board Head",
+      systemRole: SYSTEM_ROLES.STUDENT,
+      functionalRole: "BOARD_HEAD",
+      membershipStatus: "ACTIVE",
+      memberId: "m-board",
+      activeCommitteeId: null,
+      effectiveGrants: [
+        {
+          key: PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW,
+          scope: "GLOBAL",
+          committeeId: null,
+          source: "FUNCTIONAL_ROLE",
+        },
+      ],
+      permissions: [PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW],
     };
 
     const committeeHead: AuthPrincipal = {
       userId: "u-head",
       username: "head",
       displayName: "Core Tech Head",
-      roles: [ROLE_KEYS.MEMBER],
-      permissions: [
-        PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN,
-        PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE,
+      systemRole: SYSTEM_ROLES.STUDENT,
+      functionalRole: "COMMITTEE_HEAD",
+      membershipStatus: "ACTIVE",
+      memberId: "m-head",
+      activeCommitteeId: "c-core-tech",
+      effectiveGrants: [
+        {
+          key: PERMISSIONS.PROFILE_OWN_VIEW,
+          scope: "OWN",
+          committeeId: null,
+          source: "SYSTEM_ROLE",
+        },
+        {
+          key: PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW,
+          scope: "COMMITTEE",
+          committeeId: "c-core-tech",
+          source: "FUNCTIONAL_ROLE",
+        },
       ],
-      assignedCommitteeId: "c-core-tech",
+      permissions: [PERMISSIONS.PROFILE_OWN_VIEW, PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW],
     };
 
-    // Committee Vice Head WITHOUT explicit committee view permission cannot access others
     const viceHeadWithoutGrant: AuthPrincipal = {
       userId: "u-vice",
       username: "vice",
       displayName: "Vice Head",
-      roles: [ROLE_KEYS.MEMBER],
-      permissions: [PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN],
-      assignedCommitteeId: "c-core-tech",
+      systemRole: SYSTEM_ROLES.STUDENT,
+      functionalRole: "COMMITTEE_VICE_HEAD",
+      membershipStatus: "ACTIVE",
+      memberId: "m-vice",
+      activeCommitteeId: "c-core-tech",
+      effectiveGrants: [
+        {
+          key: PERMISSIONS.PROFILE_OWN_VIEW,
+          scope: "OWN",
+          committeeId: null,
+          source: "SYSTEM_ROLE",
+        },
+      ],
+      permissions: [PERMISSIONS.PROFILE_OWN_VIEW],
     };
 
     const targetCoreTechMember = { userId: "u-m1", activeCommitteeId: "c-core-tech" };
     const targetHrMember = { userId: "u-m2", activeCommitteeId: "c-hr" };
 
-    expect(canAccessMemberProfile(admin, targetCoreTechMember)).toBe(true);
-    expect(canAccessMemberProfile(admin, targetHrMember)).toBe(true);
+    expect(canAccessMemberProfile(boardHead, targetCoreTechMember)).toBe(true);
+    expect(canAccessMemberProfile(boardHead, targetHrMember)).toBe(true);
 
     expect(canAccessMemberProfile(committeeHead, targetCoreTechMember)).toBe(true);
     expect(canAccessMemberProfile(committeeHead, targetHrMember)).toBe(false);

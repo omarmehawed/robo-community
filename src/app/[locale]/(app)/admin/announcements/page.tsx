@@ -7,7 +7,10 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getAdminAnnouncementsData } from "@/modules/telegram-server";
-import { CreateAnnouncementForm, PublishAnnouncementForm } from "./_components/announcements-forms";
+import {
+  CreateAnnouncementDialog,
+  PublishAnnouncementForm,
+} from "./_components/announcements-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +35,7 @@ export default async function AdminAnnouncementsPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/announcements`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.ANNOUNCEMENTS_CREATE)) {
+  if (!hasPermission(authCtx, PERMISSIONS.ANNOUNCEMENTS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -44,7 +47,9 @@ export default async function AdminAnnouncementsPage({ params }: PageProps) {
   }
 
   const data = await getAdminAnnouncementsData(authCtx);
-  const canPublish = hasPermission(authCtx, PERMISSIONS.ANNOUNCEMENTS_PUBLISH);
+  const canPublish =
+    hasPermission(authCtx, PERMISSIONS.ANNOUNCEMENTS_PUBLISH_GLOBAL) ||
+    hasPermission(authCtx, PERMISSIONS.ANNOUNCEMENTS_PUBLISH_COMMITTEE);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
@@ -55,16 +60,8 @@ export default async function AdminAnnouncementsPage({ params }: PageProps) {
             ? "إنشاء ومراجعة ونشر الإعلانات الداخلية والعامة مع إرسال لمرة واحدة إلى قنوات تيليجرام المعتمدة."
             : "Draft, publish, and broadcast announcements once to verified Telegram destinations and the public homepage."
         }
+        actions={<CreateAnnouncementDialog locale={locale} destinations={data.destinations} />}
       />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{isAr ? "إنشاء إعلان جديد" : "Create New Announcement"}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <CreateAnnouncementForm locale={locale} destinations={data.destinations} />
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>
@@ -77,8 +74,8 @@ export default async function AdminAnnouncementsPage({ params }: PageProps) {
               title={isAr ? "لا توجد إعلانات بعد" : "No announcements yet"}
               description={
                 isAr
-                  ? "أنشئ أول إعلان وانشره للأعضاء أو الجمهور."
-                  : "Create your first announcement above."
+                  ? "أنشئ أول إعلان باستخدام زر إعلان جديد وانشره للأعضاء أو الجمهور."
+                  : "Create your first announcement using New Announcement."
               }
             />
           ) : (

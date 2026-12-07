@@ -7,7 +7,13 @@ import {
   type EventRegistrationMode,
   type EventStatus,
 } from "@/generated/prisma/client";
+import {
+  CACHE_TAGS,
+  createPublicCachedQuery,
+  invalidatePublicCache,
+} from "@/lib/cache/public-cache";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
 import { type AuthPrincipal, assertPermission, PERMISSIONS } from "@/modules/rbac";
@@ -53,7 +59,7 @@ export async function createEvent(
   rawInput: z.infer<typeof createEventSchema>,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.EVENTS_MANAGE);
+  assertPermission(actor, PERMISSIONS.EVENTS_CREATE);
 
   const parsed = createEventSchema.safeParse(rawInput);
   if (!parsed.success) {
@@ -98,6 +104,8 @@ export async function createEvent(
     },
   });
 
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_EVENTS);
+
   await recordAuditEvent({
     actorUserId: actor.userId,
     action: "EVENT_CREATED",
@@ -124,6 +132,8 @@ export async function updateEventStatus(
     where: { id: input.eventId },
     data: { status: input.status, isPublic: input.isPublic },
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_EVENTS);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -194,8 +204,6 @@ export async function recordManualAttendance(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.ATTENDANCE_RECORD);
-
   const prisma = getPrismaClient();
   const event = await prisma.event.findUnique({ where: { id: input.eventId } });
   if (!event) throw new NotFoundError("Event not found.");
@@ -203,6 +211,12 @@ export async function recordManualAttendance(
   const existing = await prisma.eventAttendance.findFirst({
     where: { eventId: input.eventId, memberId: input.memberId },
   });
+
+  if (existing && existing.status !== input.status) {
+    assertPermission(actor, PERMISSIONS.ATTENDANCE_CORRECT);
+  } else {
+    assertPermission(actor, PERMISSIONS.ATTENDANCE_RECORD);
+  }
 
   if (existing && existing.status !== input.status && !input.correctionReason?.trim()) {
     throw new ValidationError(
@@ -300,30 +314,72 @@ export async function recordManualAttendance(
   return result.attendance;
 }
 
-export async function getAdminEventsDashboardData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.EVENTS_VIEW_ALL);
+export async function getAdminEventsDashboardData(
+  actor: AuthPrincipal,
+  query?: { page?: number; pageSize?: number },
+) {
+  assertPermission(actor, PERMISSIONS.EVENTS_VIEW);
+  const { page, pageSize, skip, take } = normalizePagination({
+    page: query?.page,
+    pageSize: query?.pageSize,
+  });
 
   const prisma = getPrismaClient();
-  const events = await prisma.event.findMany({
-    orderBy: { startsAt: "desc" },
-    include: {
-      _count: { select: { registrations: true, attendances: true } },
-    },
-  });
+  const [statusCounts, totalRegistrations, totalAttendanceRecords, events] = await Promise.all([
+    prisma.event.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.eventRegistration.count(),
+    prisma.eventAttendance.count(),
+    prisma.event.findMany({
+      orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+      skip,
+      take,
+      select: {
+        id: true,
+        slug: true,
+        titleEn: true,
+        titleAr: true,
+        category: true,
+        startsAt: true,
+        endsAt: true,
+        locationEn: true,
+        locationAr: true,
+        format: true,
+        capacity: true,
+        registrationMode: true,
+        status: true,
+        isPublic: true,
+        attendancePoints: true,
+        _count: { select: { registrations: true, attendances: true } },
+      },
+    }),
+  ]);
+
+  let totalEvents = 0;
+  let publishedEvents = 0;
+  for (const row of statusCounts) {
+    totalEvents += row._count._all;
+    if (row.status === "PUBLISHED") publishedEvents = row._count._all;
+  }
+
+  const pagination = buildPaginationMeta(totalEvents, page, pageSize);
 
   return {
     stats: {
-      totalEvents: events.length,
-      publishedEvents: events.filter((e) => e.status === "PUBLISHED").length,
-      totalRegistrations: events.reduce((acc, e) => acc + e._count.registrations, 0),
-      totalAttendanceRecords: events.reduce((acc, e) => acc + e._count.attendances, 0),
+      totalEvents,
+      publishedEvents,
+      totalRegistrations,
+      totalAttendanceRecords,
     },
+    pagination,
     events,
   };
 }
 
 export async function getAdminEventDetail(actor: AuthPrincipal, eventId: string) {
-  assertPermission(actor, PERMISSIONS.EVENTS_VIEW_ALL);
+  assertPermission(actor, PERMISSIONS.EVENTS_VIEW);
 
   const prisma = getPrismaClient();
   const [event, members] = await Promise.all([
@@ -360,12 +416,12 @@ export async function getAdminEventDetail(actor: AuthPrincipal, eventId: string)
   };
 }
 
-export async function getPublicPublishedEventsFromDb() {
-  try {
+const fetchPublicPublishedEventsCached = createPublicCachedQuery(
+  async () => {
     const prisma = getPrismaClient();
-    return await prisma.event.findMany({
+    return prisma.event.findMany({
       where: { status: "PUBLISHED", isPublic: true },
-      orderBy: { startsAt: "desc" },
+      orderBy: [{ startsAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
         slug: true,
@@ -380,7 +436,16 @@ export async function getPublicPublishedEventsFromDb() {
         locationAr: true,
         format: true,
       },
+      take: 60,
     });
+  },
+  ["public-published-events"],
+  { tags: [CACHE_TAGS.PUBLIC_EVENTS], revalidate: 120 },
+);
+
+export async function getPublicPublishedEventsFromDb() {
+  try {
+    return await fetchPublicPublishedEventsCached();
   } catch {
     return [];
   }

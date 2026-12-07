@@ -9,14 +9,14 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminCompetitionDetail } from "@/modules/competitions-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import {
-  AddStageForm,
-  AdminRegisterParticipantForm,
-  AdminSubmissionForm,
+  AddStageDialog,
+  AdminRegisterParticipantDialog,
+  AdminSubmissionDialog,
   ApproveResultForm,
   CompetitionLifecycleForm,
-  CreateTeamForm,
-  QueueCompetitionPointsForm,
-  RecordResultForm,
+  CreateTeamDialog,
+  QueueCompetitionPointsDialog,
+  RecordResultDialog,
   ReviewParticipationButtons,
   ReviewSubmissionButtons,
   UpdateStageStatusForm,
@@ -45,7 +45,7 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/competitions/${id}`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -60,7 +60,7 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
   if (!detail) notFound();
 
   const { competition, members, memberMap, teamMap, storageStatus } = detail;
-  const canUpdate = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_UPDATE);
+  const canUpdate = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_MANAGE);
   const canPublish = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_PUBLISH);
   const canManageParticipation = hasPermission(
     authCtx,
@@ -70,7 +70,7 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
   const canManageStages = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_STAGES_MANAGE);
   const canReviewSubmissions = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_SUBMISSIONS_REVIEW);
   const canManageResults = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_MANAGE);
-  const canApproveResults = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE_PUBLIC);
+  const canApproveResults = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE);
 
   const participationOptions = competition.participations.map((p) => {
     const m = p.memberId ? memberMap.get(p.memberId) : null;
@@ -130,241 +130,256 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
 
       {/* Stages */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr ? "مراحل المسابقة (اختياري)" : "Competition Stages (Optional)"}
           </CardTitle>
+          {canManageStages ? (
+            <AddStageDialog locale={locale} competitionId={competition.id} />
+          ) : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {competition.stages.map((s) => (
-            <div
-              key={s.id}
-              className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-            >
-              <div>
-                <div className="text-brand-primary font-semibold">
-                  #{s.sortOrder} · {isAr ? s.titleAr : s.titleEn}
+          {competition.stages.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد مراحل مضافة بعد." : "No competition stages added yet."}
+            </p>
+          ) : (
+            competition.stages.map((s) => (
+              <div
+                key={s.id}
+                className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+              >
+                <div>
+                  <div className="text-brand-primary font-semibold">
+                    #{s.sortOrder} · {isAr ? s.titleAr : s.titleEn}
+                  </div>
+                  <div className="text-muted-foreground text-xs">
+                    {s.isPublic ? (isAr ? "عام" : "Public") : isAr ? "داخلي" : "Internal"}
+                  </div>
                 </div>
-                <div className="text-muted-foreground text-xs">
-                  {s.isPublic ? (isAr ? "عام" : "Public") : isAr ? "داخلي" : "Internal"}
-                </div>
+                {canManageStages ? (
+                  <UpdateStageStatusForm
+                    locale={locale}
+                    competitionId={competition.id}
+                    stageId={s.id}
+                    currentStatus={s.status}
+                  />
+                ) : (
+                  <Badge variant="neutral">{s.status}</Badge>
+                )}
               </div>
-              {canManageStages ? (
-                <UpdateStageStatusForm
-                  locale={locale}
-                  competitionId={competition.id}
-                  stageId={s.id}
-                  currentStatus={s.status}
-                />
-              ) : (
-                <Badge variant="neutral">{s.status}</Badge>
-              )}
-            </div>
-          ))}
-          {canManageStages ? <AddStageForm locale={locale} competitionId={competition.id} /> : null}
+            ))
+          )}
         </CardContent>
       </Card>
 
       {/* Participation & Teams */}
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle>{isAr ? "المشاركات" : "Participations"}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {competition.participations.map((p) => {
-              const m = p.memberId ? memberMap.get(p.memberId) : null;
-              const t = p.teamId ? teamMap.get(p.teamId) : null;
-              return (
-                <div
-                  key={p.id}
-                  className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-                >
-                  <div>
-                    <div className="text-brand-primary font-semibold">
-                      {t ? t.name : m ? (isAr ? m.fullNameAr : m.fullNameEn) : p.id}
-                    </div>
-                    <div className="text-muted-foreground text-xs">
-                      {p.participationStatus} · {p.approvalStatus}
-                    </div>
-                  </div>
-                  {canManageParticipation && p.approvalStatus === "PENDING" ? (
-                    <ReviewParticipationButtons
-                      locale={locale}
-                      competitionId={competition.id}
-                      participationId={p.id}
-                    />
-                  ) : (
-                    <Badge variant={p.approvalStatus === "APPROVED" ? "success" : "neutral"}>
-                      {p.participationStatus}
-                    </Badge>
-                  )}
-                </div>
-              );
-            })}
             {canManageParticipation && competition.participationMode !== "TEAM" ? (
-              <AdminRegisterParticipantForm
+              <AdminRegisterParticipantDialog
                 locale={locale}
                 competitionId={competition.id}
                 members={members}
               />
             ) : null}
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {competition.participations.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                {isAr ? "لا توجد مشاركات مسجلة بعد." : "No participations registered yet."}
+              </p>
+            ) : (
+              competition.participations.map((p) => {
+                const m = p.memberId ? memberMap.get(p.memberId) : null;
+                const t = p.teamId ? teamMap.get(p.teamId) : null;
+                return (
+                  <div
+                    key={p.id}
+                    className="border-border flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+                  >
+                    <div>
+                      <div className="text-brand-primary font-semibold">
+                        {t ? t.name : m ? (isAr ? m.fullNameAr : m.fullNameEn) : p.id}
+                      </div>
+                      <div className="text-muted-foreground text-xs">
+                        {p.participationStatus} · {p.approvalStatus}
+                      </div>
+                    </div>
+                    {canManageParticipation && p.approvalStatus === "PENDING" ? (
+                      <ReviewParticipationButtons
+                        locale={locale}
+                        competitionId={competition.id}
+                        participationId={p.id}
+                      />
+                    ) : (
+                      <Badge variant={p.approvalStatus === "APPROVED" ? "success" : "neutral"}>
+                        {p.participationStatus}
+                      </Badge>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle>{isAr ? "فرق المسابقة" : "Competition Teams"}</CardTitle>
+            {canManageTeams && competition.participationMode !== "INDIVIDUAL" ? (
+              <CreateTeamDialog locale={locale} competitionId={competition.id} members={members} />
+            ) : null}
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {competition.teams.map((t) => (
-              <div key={t.id} className="border-border rounded-lg border p-3 text-sm">
-                <div className="text-brand-primary font-semibold">{t.name}</div>
-                <div className="text-muted-foreground text-xs">
-                  {t.members.length} {isAr ? "أعضاء" : "members"}
+            {competition.teams.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                {isAr ? "لا توجد فرق مسجلة بعد." : "No competition teams created yet."}
+              </p>
+            ) : (
+              competition.teams.map((t) => (
+                <div key={t.id} className="border-border rounded-lg border p-3 text-sm">
+                  <div className="text-brand-primary font-semibold">{t.name}</div>
+                  <div className="text-muted-foreground text-xs">
+                    {t.members.length} {isAr ? "أعضاء" : "members"}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {canManageTeams && competition.participationMode !== "INDIVIDUAL" ? (
-              <CreateTeamForm locale={locale} competitionId={competition.id} members={members} />
-            ) : null}
+              ))
+            )}
           </CardContent>
         </Card>
       </div>
 
       {/* Private Submissions */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr ? "التسليمات والمرفقات الخاصة" : "Private Submissions & Evidence"}
           </CardTitle>
+          {canManageParticipation && participationOptions.length > 0 ? (
+            <AdminSubmissionDialog
+              locale={locale}
+              competitionId={competition.id}
+              participations={participationOptions}
+              stages={competition.stages}
+              r2Configured={storageStatus.configured}
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {competition.submissions.map((sub) => (
-            <div
-              key={sub.id}
-              className="border-border flex flex-col gap-2 rounded-lg border p-3 text-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-brand-primary font-semibold">
-                  {sub.title} ({sub.submissionType})
+          {competition.submissions.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد تسليمات مسجلة بعد." : "No submissions recorded yet."}
+            </p>
+          ) : (
+            competition.submissions.map((sub) => (
+              <div
+                key={sub.id}
+                className="border-border flex flex-col gap-2 rounded-lg border p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-brand-primary font-semibold">
+                    {sub.title} ({sub.submissionType})
+                  </div>
+                  <Badge variant={sub.reviewStatus === "APPROVED" ? "success" : "accent"}>
+                    {sub.reviewStatus}
+                  </Badge>
                 </div>
-                <Badge variant={sub.reviewStatus === "APPROVED" ? "success" : "accent"}>
-                  {sub.reviewStatus}
-                </Badge>
-              </div>
-              <p className="text-muted-foreground text-xs">{sub.description}</p>
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                {sub.externalUrl ? (
-                  <a
-                    href={sub.externalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand-accent underline"
-                  >
-                    {sub.externalUrl}
-                  </a>
+                <p className="text-muted-foreground text-xs">{sub.description}</p>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  {sub.externalUrl ? (
+                    <a
+                      href={sub.externalUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-brand-accent underline"
+                    >
+                      {sub.externalUrl}
+                    </a>
+                  ) : null}
+                  {sub.fileId ? (
+                    <a
+                      href={`/api/files/${sub.fileId}`}
+                      className="text-brand-primary inline-flex items-center gap-1 font-semibold underline"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      {isAr ? "تحميل الملف الخاص" : "Download Private File"}
+                    </a>
+                  ) : null}
+                </div>
+                {canReviewSubmissions && sub.reviewStatus === "PENDING" ? (
+                  <ReviewSubmissionButtons
+                    locale={locale}
+                    competitionId={competition.id}
+                    submissionId={sub.id}
+                  />
                 ) : null}
-                {sub.fileId ? (
-                  <a
-                    href={`/api/files/${sub.fileId}`}
-                    className="text-brand-primary inline-flex items-center gap-1 font-semibold underline"
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                    {isAr ? "تحميل الملف الخاص" : "Download Private File"}
-                  </a>
-                ) : null}
               </div>
-              {canReviewSubmissions && sub.reviewStatus === "PENDING" ? (
-                <ReviewSubmissionButtons
-                  locale={locale}
-                  competitionId={competition.id}
-                  submissionId={sub.id}
-                />
-              ) : null}
-            </div>
-          ))}
-
-          {canManageParticipation && participationOptions.length > 0 ? (
-            <div className="border-border border-t pt-4">
-              <AdminSubmissionForm
-                locale={locale}
-                competitionId={competition.id}
-                participations={participationOptions}
-                stages={competition.stages}
-                r2Configured={storageStatus.configured}
-              />
-            </div>
-          ) : null}
+            ))
+          )}
         </CardContent>
       </Card>
 
       {/* Results & Awards + Phase 8 Achievements & Pending Points */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr
               ? "النتائج والجوائز وربط نقاط المرحلة 8"
               : "Results, Awards & Phase 8 Points / Achievements"}
           </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">
-          {competition.results.map((r) => (
-            <div
-              key={r.id}
-              className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-            >
-              <div>
-                <div className="text-brand-primary font-semibold">
-                  {isAr ? r.resultTitleAr : r.resultTitleEn} ({r.outcomeType})
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  {r.approvalStatus} · {r.isPublic ? "Public" : "Private"}
-                  {r.achievementId ? " · Linked to Phase 8 Achievement" : ""}
-                </div>
-              </div>
-              {canApproveResults && r.approvalStatus === "PENDING" ? (
-                <ApproveResultForm
-                  locale={locale}
-                  competitionId={competition.id}
-                  resultId={r.id}
-                  isPublic={r.isPublic}
-                />
-              ) : (
-                <Badge variant={r.approvalStatus === "APPROVED" ? "success" : "neutral"}>
-                  {r.approvalStatus}
-                </Badge>
-              )}
-            </div>
-          ))}
-
           {canManageResults ? (
-            <div className="border-border border-t pt-4">
-              <h3 className="type-heading-sm text-brand-primary mb-3">
-                {isAr ? "تسجيل نتيجة جديدة" : "Record Verified Outcome"}
-              </h3>
-              <RecordResultForm
+            <div className="flex flex-wrap items-center gap-2">
+              <RecordResultDialog
                 locale={locale}
                 competitionId={competition.id}
                 participations={participationOptions}
               />
-            </div>
-          ) : null}
-
-          {canManageResults ? (
-            <div className="border-border border-t pt-4">
-              <h3 className="type-heading-sm text-brand-primary mb-3">
-                {isAr
-                  ? "إنشاء معاملة نقاط معلّقة (تُعتمد في المرحلة 8)"
-                  : "Queue Pending Competition Points (Approved in Phase 8)"}
-              </h3>
-              <QueueCompetitionPointsForm
+              <QueueCompetitionPointsDialog
                 locale={locale}
                 competitionId={competition.id}
                 members={members}
               />
             </div>
           ) : null}
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          {competition.results.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              {isAr ? "لا توجد نتائج مسجلة بعد." : "No results recorded yet."}
+            </p>
+          ) : (
+            competition.results.map((r) => (
+              <div
+                key={r.id}
+                className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+              >
+                <div>
+                  <div className="text-brand-primary font-semibold">
+                    {isAr ? r.resultTitleAr : r.resultTitleEn} ({r.outcomeType})
+                  </div>
+                  <div className="text-muted-foreground text-xs">
+                    {r.approvalStatus} · {r.isPublic ? "Public" : "Private"}
+                    {r.achievementId ? " · Linked to Phase 8 Achievement" : ""}
+                  </div>
+                </div>
+                {canApproveResults && r.approvalStatus === "PENDING" ? (
+                  <ApproveResultForm
+                    locale={locale}
+                    competitionId={competition.id}
+                    resultId={r.id}
+                    isPublic={r.isPublic}
+                  />
+                ) : (
+                  <Badge variant={r.approvalStatus === "APPROVED" ? "success" : "neutral"}>
+                    {r.approvalStatus}
+                  </Badge>
+                )}
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
     </div>

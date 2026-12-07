@@ -1,14 +1,27 @@
 import "server-only";
 import { z } from "zod";
 import {
+  AccountStatus,
   type ApplicationStatus,
   AuditResult,
+  FunctionalRoleKey,
   type RecruitmentCycleStatus,
+  SystemRole,
 } from "@/generated/prisma/client";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
-import { assertPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import { generateOpaqueToken, hashOpaqueToken } from "@/modules/auth-server";
+import {
+  assertPermission,
+  can,
+  PERMISSIONS,
+  resolveQueryScope,
+  type AuthPrincipal,
+} from "@/modules/rbac";
+
+const ACTIVATION_TOKEN_TTL_MS = 48 * 60 * 60 * 1000;
 
 export const createCycleSchema = z.object({
   slug: z
@@ -135,34 +148,93 @@ export async function submitPublicApplication(
   return created;
 }
 
-export async function getRecruitmentDashboardData(actor: AuthPrincipal) {
-  assertPermission(actor, PERMISSIONS.RECRUITMENT_CYCLES_VIEW);
+export async function getRecruitmentDashboardData(
+  actor: AuthPrincipal,
+  query?: { page?: number; pageSize?: number },
+) {
+  const canViewCycles = can(actor, PERMISSIONS.RECRUITMENT_CYCLES_VIEW);
+  const canViewApps = can(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW);
+  if (!canViewCycles && !canViewApps) {
+    assertPermission(actor, PERMISSIONS.RECRUITMENT_CYCLES_VIEW);
+  }
+
+  const appScope = canViewApps
+    ? resolveQueryScope(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW)
+    : null;
+  const { page, pageSize, skip, take } = normalizePagination({
+    page: query?.page,
+    pageSize: query?.pageSize,
+  });
+
+  const appWhere =
+    appScope?.mode === "COMMITTEE" ? { preferredCommitteeId: appScope.committeeId } : {};
 
   const prisma = getPrismaClient();
-  const [cycles, applications, committees] = await Promise.all([
-    prisma.recruitmentCycle.findMany({ orderBy: { createdAt: "desc" } }),
-    prisma.recruitmentApplication.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: { cycle: { select: { titleEn: true, titleAr: true } } },
-    }),
+  const [cycles, appStatusCounts, applications, committees] = await Promise.all([
+    canViewCycles
+      ? prisma.recruitmentCycle.findMany({ orderBy: { createdAt: "desc" } })
+      : Promise.resolve([]),
+    appScope
+      ? prisma.recruitmentApplication.groupBy({
+          by: ["status"],
+          where: appWhere,
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
+    appScope
+      ? prisma.recruitmentApplication.findMany({
+          where: appWhere,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip,
+          take,
+          select: {
+            id: true,
+            cycleId: true,
+            applicantFullName: true,
+            applicantEmail: true,
+            applicantPhone: true,
+            preferredCommitteeId: true,
+            status: true,
+            onboardedMemberId: true,
+            onboardedUserId: true,
+            createdAt: true,
+            cycle: { select: { titleEn: true, titleAr: true } },
+          },
+        })
+      : Promise.resolve([]),
     prisma.committee.findMany({
       orderBy: { code: "asc" },
       select: { id: true, slug: true, code: true, nameEn: true, nameAr: true },
     }),
   ]);
 
+  let totalApplications = 0;
+  let underReview = 0;
+  let shortlisted = 0;
+  let accepted = 0;
+  let rejected = 0;
+  for (const row of appStatusCounts) {
+    const c = row._count._all;
+    totalApplications += c;
+    if (row.status === "UNDER_REVIEW") underReview = c;
+    else if (row.status === "SHORTLISTED") shortlisted = c;
+    else if (row.status === "ACCEPTED") accepted = c;
+    else if (row.status === "REJECTED") rejected = c;
+  }
+
   const committeeMap = new Map(committees.map((c) => [c.id, c]));
+  const pagination = buildPaginationMeta(totalApplications, page, pageSize);
 
   return {
     stats: {
       activeCycles: cycles.filter((c) => c.status === "OPEN").length,
-      totalApplications: applications.length,
-      underReview: applications.filter((a) => a.status === "UNDER_REVIEW").length,
-      shortlisted: applications.filter((a) => a.status === "SHORTLISTED").length,
-      accepted: applications.filter((a) => a.status === "ACCEPTED").length,
-      rejected: applications.filter((a) => a.status === "REJECTED").length,
+      totalApplications,
+      underReview,
+      shortlisted,
+      accepted,
+      rejected,
     },
+    pagination,
     cycles,
     applications: applications.map((a) => ({
       ...a,
@@ -252,8 +324,6 @@ export async function updateRecruitmentCycleStatus(
 }
 
 export async function getApplicationDetail(actor: AuthPrincipal, applicationId: string) {
-  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_VIEW_ALL);
-
   const prisma = getPrismaClient();
   const app = await prisma.recruitmentApplication.findUnique({
     where: { id: applicationId },
@@ -267,6 +337,10 @@ export async function getApplicationDetail(actor: AuthPrincipal, applicationId: 
 
   if (!app) throw new NotFoundError("Recruitment application not found.");
 
+  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW, {
+    committeeId: app.preferredCommitteeId,
+  });
+
   const preferredCommittee = await prisma.committee.findUnique({
     where: { id: app.preferredCommitteeId },
   });
@@ -279,17 +353,21 @@ export async function updateApplicationStatus(
   input: { applicationId: string; newStatus: ApplicationStatus; note?: string },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  if (input.newStatus === "ACCEPTED" || input.newStatus === "REJECTED") {
-    assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_DECIDE);
-  } else {
-    assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_REVIEW);
-  }
-
   const prisma = getPrismaClient();
   const app = await prisma.recruitmentApplication.findUnique({
     where: { id: input.applicationId },
   });
   if (!app) throw new NotFoundError("Application not found.");
+
+  if (input.newStatus === "ACCEPTED" || input.newStatus === "REJECTED") {
+    assertPermission(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_DECIDE, {
+      committeeId: app.preferredCommitteeId,
+    });
+  } else {
+    assertPermission(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_EVALUATE, {
+      committeeId: app.preferredCommitteeId,
+    });
+  }
 
   const now = new Date();
   await prisma.$transaction(async (tx) => {
@@ -331,12 +409,20 @@ export async function recordApplicationEvaluation(
   input: { applicationId: string; overallAssessment: string; privateNotes?: string },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_REVIEW);
   const prisma = getPrismaClient();
+  const app = await prisma.recruitmentApplication.findUnique({
+    where: { id: input.applicationId },
+    select: { id: true, preferredCommitteeId: true },
+  });
+  if (!app) throw new NotFoundError("Application not found.");
+
+  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_EVALUATE, {
+    committeeId: app.preferredCommitteeId,
+  });
 
   const created = await prisma.applicationEvaluation.create({
     data: {
-      applicationId: input.applicationId,
+      applicationId: app.id,
       reviewerUserId: actor.userId,
       criteriaRatings: { assessment: input.overallAssessment },
       overallAssessment: input.overallAssessment,
@@ -348,7 +434,7 @@ export async function recordApplicationEvaluation(
     actorUserId: actor.userId,
     action: "RECRUITMENT_EVALUATION_RECORDED",
     targetType: "RecruitmentApplication",
-    targetId: input.applicationId,
+    targetId: app.id,
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
@@ -367,14 +453,23 @@ export async function scheduleApplicationInterview(
   },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_REVIEW);
+  const prisma = getPrismaClient();
+  const app = await prisma.recruitmentApplication.findUnique({
+    where: { id: input.applicationId },
+    select: { id: true, preferredCommitteeId: true },
+  });
+  if (!app) throw new NotFoundError("Application not found.");
+
+  assertPermission(actor, PERMISSIONS.RECRUITMENT_INTERVIEWS_MANAGE, {
+    committeeId: app.preferredCommitteeId,
+  });
+
   const dt = new Date(input.scheduledAt);
   if (Number.isNaN(dt.getTime())) throw new ValidationError("Invalid interview date/time.");
 
-  const prisma = getPrismaClient();
   const created = await prisma.applicationInterview.create({
     data: {
-      applicationId: input.applicationId,
+      applicationId: app.id,
       scheduledAt: dt,
       locationOrMeeting: input.locationOrMeeting,
       interviewerUserId: actor.userId,
@@ -386,7 +481,7 @@ export async function scheduleApplicationInterview(
     actorUserId: actor.userId,
     action: "RECRUITMENT_INTERVIEW_SCHEDULED",
     targetType: "RecruitmentApplication",
-    targetId: input.applicationId,
+    targetId: app.id,
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
@@ -395,40 +490,104 @@ export async function scheduleApplicationInterview(
   return created;
 }
 
+function buildDefaultUsername(memberCode: string): string {
+  return memberCode
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 /**
- * Safely onboards an ACCEPTED applicant into the existing Members module.
- * Prevents duplicate member creation via `onboardedMemberId` unique link.
+ * Transactionally onboards an ACCEPTED applicant into the platform:
+ * - Creates a User account (SystemRole.STUDENT, AccountStatus.PENDING_ACTIVATION) + single-use activation token
+ * - Creates the linked Member record (MembershipStatus.ACTIVE)
+ * - Creates initial MembershipStatusHistory, CommitteeMembership, and COMMITTEE_MEMBER FunctionalRoleAssignment
+ * - Links onboardedMemberId & onboardedUserId on RecruitmentApplication to prevent duplicate onboarding.
  */
 export async function onboardAcceptedApplicant(
   actor: AuthPrincipal,
-  input: { applicationId: string; memberCode: string },
+  input: {
+    applicationId: string;
+    memberCode: string;
+    username?: string;
+    committeeId?: string;
+    fullNameEn?: string;
+    fullNameAr?: string;
+  },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPS_DECIDE);
-  assertPermission(actor, PERMISSIONS.MEMBERS_RECORD_CREATE);
-
   const prisma = getPrismaClient();
   const app = await prisma.recruitmentApplication.findUnique({
     where: { id: input.applicationId },
   });
   if (!app) throw new NotFoundError("Application not found.");
+
+  const targetCommitteeId = input.committeeId?.trim() || app.preferredCommitteeId;
+
+  assertPermission(actor, PERMISSIONS.RECRUITMENT_APPLICATIONS_ONBOARD, {
+    committeeId: targetCommitteeId,
+  });
+
   if (app.status !== "ACCEPTED") {
     throw new ConflictError("Only ACCEPTED applications may be onboarded as members.");
   }
-  if (app.onboardedMemberId) {
-    throw new ConflictError("This applicant has already been onboarded to a member record.");
+  if (app.onboardedMemberId || app.onboardedUserId) {
+    throw new ConflictError("This applicant has already been onboarded.");
   }
 
   const normalizedCode = input.memberCode.trim().toUpperCase();
-  const existingCode = await prisma.member.findUnique({ where: { memberCode: normalizedCode } });
-  if (existingCode) throw new ConflictError(`Member ID ${normalizedCode} already exists.`);
+  if (normalizedCode.length < 3) {
+    throw new ValidationError("Member code must be at least 3 characters.");
+  }
 
-  const member = await prisma.$transaction(async (tx) => {
-    const m = await tx.member.create({
+  const normalizedUsername = (input.username?.trim() || buildDefaultUsername(normalizedCode))
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "");
+  if (normalizedUsername.length < 3) {
+    throw new ValidationError("Username must be at least 3 characters.");
+  }
+
+  const [existingCode, existingUser, committeeMemberRole] = await Promise.all([
+    prisma.member.findUnique({ where: { memberCode: normalizedCode } }),
+    prisma.user.findUnique({ where: { username: normalizedUsername } }),
+    prisma.functionalRole.findUnique({ where: { key: FunctionalRoleKey.COMMITTEE_MEMBER } }),
+  ]);
+
+  if (existingCode) throw new ConflictError(`Member ID ${normalizedCode} already exists.`);
+  if (existingUser) throw new ConflictError(`Username @${normalizedUsername} is already taken.`);
+
+  const now = new Date();
+  const rawToken = generateOpaqueToken(32);
+  const tokenHash = hashOpaqueToken(rawToken);
+  const expiresAt = new Date(now.getTime() + ACTIVATION_TOKEN_TTL_MS);
+
+  const result = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
       data: {
+        username: normalizedUsername,
+        displayName: input.fullNameEn?.trim() || app.applicantFullName,
+        systemRole: SystemRole.STUDENT,
+        status: AccountStatus.PENDING_ACTIVATION,
+      },
+    });
+
+    await tx.accountActivationToken.create({
+      data: {
+        userId: user.id,
+        tokenHash,
+        expiresAt,
+        createdById: actor.userId,
+      },
+    });
+
+    const member = await tx.member.create({
+      data: {
+        userId: user.id,
         memberCode: normalizedCode,
-        fullNameEn: app.applicantFullName,
-        fullNameAr: app.applicantFullName,
+        fullNameEn: input.fullNameEn?.trim() || app.applicantFullName,
+        fullNameAr: input.fullNameAr?.trim() || app.applicantFullName,
         phone: app.applicantPhone,
         status: "ACTIVE",
       },
@@ -436,7 +595,7 @@ export async function onboardAcceptedApplicant(
 
     await tx.membershipStatusHistory.create({
       data: {
-        memberId: m.id,
+        memberId: member.id,
         previousStatus: null,
         newStatus: "ACTIVE",
         changedById: actor.userId,
@@ -446,31 +605,58 @@ export async function onboardAcceptedApplicant(
 
     await tx.committeeMembership.create({
       data: {
-        memberId: m.id,
-        committeeId: app.preferredCommitteeId,
+        memberId: member.id,
+        committeeId: targetCommitteeId,
+        startedAt: now,
         assignedById: actor.userId,
         reason: "Initial committee assignment upon recruitment acceptance",
       },
     });
 
+    if (committeeMemberRole) {
+      await tx.functionalRoleAssignment.create({
+        data: {
+          memberId: member.id,
+          userId: user.id,
+          functionalRoleId: committeeMemberRole.id,
+          roleKey: FunctionalRoleKey.COMMITTEE_MEMBER,
+          committeeId: targetCommitteeId,
+          startedAt: now,
+          assignedById: actor.userId,
+          notes: "Initial Committee Member role upon recruitment onboarding",
+        },
+      });
+    }
+
     await tx.recruitmentApplication.update({
       where: { id: app.id },
-      data: { onboardedMemberId: m.id },
+      data: {
+        onboardedMemberId: member.id,
+        onboardedUserId: user.id,
+      },
     });
 
-    return m;
+    return { member, user, activationToken: rawToken };
   });
 
   await recordAuditEvent({
     actorUserId: actor.userId,
     action: "RECRUITMENT_APPLICANT_ONBOARDED",
     targetType: "Member",
-    targetId: member.id,
+    targetId: result.member.id,
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
-    metadata: { applicationId: app.id, memberCode: member.memberCode },
+    metadata: {
+      applicationId: app.id,
+      memberCode: result.member.memberCode,
+      userId: result.user.id,
+      username: result.user.username,
+      committeeId: targetCommitteeId,
+      systemRole: SystemRole.STUDENT,
+      functionalRole: FunctionalRoleKey.COMMITTEE_MEMBER,
+    },
   });
 
-  return member;
+  return result;
 }

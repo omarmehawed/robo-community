@@ -9,15 +9,16 @@ import {
 } from "@/modules/auth/crypto/password";
 import {
   changePasswordSchema,
+  emailSchema,
   loginSchema,
   strongPasswordSchema,
 } from "@/modules/auth/schemas/auth.schema";
 import {
   assertPermission,
-  canManageRoleAssignment,
   hasPermission,
+  isSuperAdmin,
   PERMISSIONS,
-  ROLE_KEYS,
+  SYSTEM_ROLES,
   type AuthPrincipal,
 } from "@/modules/rbac";
 
@@ -31,7 +32,7 @@ describe("Phase 4 — OWASP scrypt Password Hashing & Opaque Tokens", () => {
     const h2 = await hashPassword("Robo#Eng2026!Secure");
 
     expect(h1).toMatch(/^scrypt\$N=131072,r=8,p=1\$[^$]+\$[^$]+$/);
-    expect(h1).not.toBe(h2); // unique salt per password
+    expect(h1).not.toBe(h2);
 
     expect(await verifyPassword("Robo#Eng2026!Secure", h1)).toBe(true);
     expect(await verifyPassword("WrongPassword!2026", h1)).toBe(false);
@@ -68,82 +69,111 @@ describe("Phase 4 — Auth Validation & Strong Password Policy", () => {
     expect(samePassword.success).toBe(false);
   });
 
-  it("normalizes login usernames to lowercase", () => {
-    const parsed = loginSchema.parse({
+  it("normalizes login usernames and emails to lowercase", () => {
+    const parsedUser = loginSchema.parse({
       username: "  Ahmed.Hassan  ",
       password: "secret",
     });
-    expect(parsed.username).toBe("ahmed.hassan");
-    expect(parsed.rememberMe).toBe(false);
+    expect(parsedUser.username).toBe("ahmed.hassan");
+    expect(parsedUser.rememberMe).toBe(false);
+
+    const parsedEmail = loginSchema.parse({
+      username: "  Omar.Mehawed@ROBO.org  ",
+      password: "secret",
+    });
+    expect(parsedEmail.username).toBe("omar.mehawed@robo.org");
+    expect(emailSchema.safeParse("not-an-email").success).toBe(false);
+    expect(emailSchema.safeParse("omar@robo.org").success).toBe(true);
   });
 });
 
 describe("Phase 4 — Centralized RBAC & Anti-Privilege-Escalation", () => {
-  const sysAdmin: AuthPrincipal = {
+  const superAdmin: AuthPrincipal = {
     userId: "u-sys",
-    username: "sysadmin",
-    displayName: "System Admin",
-    roles: [ROLE_KEYS.SYSTEM_ADMIN],
-    permissions: Object.values(PERMISSIONS),
-  };
-
-  const admin: AuthPrincipal = {
-    userId: "u-admin",
-    username: "opsadmin",
-    displayName: "Admin",
-    roles: [ROLE_KEYS.ADMIN],
-    permissions: [
-      PERMISSIONS.ADMIN_DASHBOARD_VIEW,
-      PERMISSIONS.AUTH_ACCOUNT_ACTIVATE,
-      PERMISSIONS.AUTH_RECOVERY_APPROVE,
-      PERMISSIONS.RBAC_ROLES_VIEW,
-    ],
+    username: "superadmin",
+    displayName: "Super Admin",
+    systemRole: SYSTEM_ROLES.SUPER_ADMIN,
+    functionalRole: null,
+    membershipStatus: null,
+    memberId: null,
+    activeCommitteeId: null,
+    effectiveGrants: [],
+    permissions: [],
   };
 
   const committeeHead: AuthPrincipal = {
     userId: "u-head",
     username: "coretech.head",
     displayName: "Core Tech Head",
-    roles: [ROLE_KEYS.MEMBER],
-    permissions: [PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE],
-    assignedCommitteeId: "committee-core-tech",
+    systemRole: SYSTEM_ROLES.STUDENT,
+    functionalRole: "COMMITTEE_HEAD",
+    membershipStatus: "ACTIVE",
+    memberId: "m-head",
+    activeCommitteeId: "committee-core-tech",
+    effectiveGrants: [
+      {
+        key: PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW,
+        scope: "COMMITTEE",
+        committeeId: "committee-core-tech",
+        source: "FUNCTIONAL_ROLE",
+      },
+      {
+        key: PERMISSIONS.PROFILE_OWN_VIEW,
+        scope: "OWN",
+        committeeId: null,
+        source: "SYSTEM_ROLE",
+      },
+    ],
+    permissions: [PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW, PERMISSIONS.PROFILE_OWN_VIEW],
   };
 
-  const member: AuthPrincipal = {
+  const studentMember: AuthPrincipal = {
     userId: "u-member",
     username: "student.member",
     displayName: "Member",
-    roles: [ROLE_KEYS.MEMBER],
-    permissions: [PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN],
+    systemRole: SYSTEM_ROLES.STUDENT,
+    functionalRole: "COMMITTEE_MEMBER",
+    membershipStatus: "ACTIVE",
+    memberId: "m-member",
+    activeCommitteeId: "committee-core-tech",
+    effectiveGrants: [
+      {
+        key: PERMISSIONS.PROFILE_OWN_VIEW,
+        scope: "OWN",
+        committeeId: null,
+        source: "SYSTEM_ROLE",
+      },
+    ],
+    permissions: [PERMISSIONS.PROFILE_OWN_VIEW],
   };
 
-  it("enforces own and assigned_committee scopes strictly", () => {
+  it("enforces OWN and COMMITTEE scopes strictly", () => {
     expect(
-      hasPermission(member, PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN, { ownerUserId: "u-member" }),
+      hasPermission(studentMember, PERMISSIONS.PROFILE_OWN_VIEW, { ownerUserId: "u-member" }),
     ).toBe(true);
     expect(
-      hasPermission(member, PERMISSIONS.MEMBERS_PROFILE_VIEW_OWN, { ownerUserId: "u-other" }),
+      hasPermission(studentMember, PERMISSIONS.PROFILE_OWN_VIEW, { ownerUserId: "u-other" }),
     ).toBe(false);
 
     expect(
-      hasPermission(committeeHead, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE, {
+      hasPermission(committeeHead, PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW, {
         committeeId: "committee-core-tech",
       }),
     ).toBe(true);
     expect(
-      hasPermission(committeeHead, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE, {
+      hasPermission(committeeHead, PERMISSIONS.MEMBERS_PRIVATE_PROFILE_VIEW, {
         committeeId: "committee-hr",
       }),
     ).toBe(false);
   });
 
   it("blocks unauthorized admin access and prevents privilege escalation", () => {
-    expect(() => assertPermission(member, PERMISSIONS.ADMIN_DASHBOARD_VIEW)).toThrow(
+    expect(() => assertPermission(studentMember, PERMISSIONS.ADMIN_DASHBOARD_VIEW)).toThrow(
       AuthorizationError,
     );
-    expect(canManageRoleAssignment(member, ROLE_KEYS.ADMIN)).toBe(false);
-    expect(canManageRoleAssignment(admin, ROLE_KEYS.SYSTEM_ADMIN)).toBe(false);
-    expect(canManageRoleAssignment(sysAdmin, ROLE_KEYS.SYSTEM_ADMIN)).toBe(true);
-    expect(canManageRoleAssignment(sysAdmin, ROLE_KEYS.ADMIN)).toBe(true);
+    expect(isSuperAdmin(studentMember)).toBe(false);
+    expect(isSuperAdmin(committeeHead)).toBe(false);
+    expect(isSuperAdmin(superAdmin)).toBe(true);
+    expect(hasPermission(superAdmin, PERMISSIONS.SYSTEM_ROLES_MANAGE)).toBe(true);
   });
 });

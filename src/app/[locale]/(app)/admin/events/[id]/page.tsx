@@ -9,8 +9,8 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getAdminEventDetail } from "@/modules/events-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import {
-  ManualAttendanceForm,
-  RegisterMemberForm,
+  ManualAttendanceDialog,
+  RegisterMemberDialog,
   UpdateEventStatusForm,
 } from "../_components/events-forms";
 
@@ -38,7 +38,7 @@ export default async function AdminEventDetailPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/events/${id}`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.EVENTS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.EVENTS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -88,37 +88,25 @@ export default async function AdminEventDetailPage({ params }: PageProps) {
         </Card>
       ) : null}
 
-      {canRecord ? (
-        <Card variant="highlighted">
-          <CardHeader>
-            <CardTitle>
-              {isAr
-                ? "تسجيل الحضور اليدوي / المنظم (QR مؤجّل)"
-                : "Manual Attendance & Organizer Check-In"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <ManualAttendanceForm
-              locale={locale}
-              eventId={detail.event.id}
-              members={detail.members}
-            />
-            <div className="border-border border-t pt-4">
-              <RegisterMemberForm
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <CardTitle>
+            {isAr ? "سجلات الحضور والتصحيحات" : "Attendance Records & Correction Logs"}
+          </CardTitle>
+          {canRecord ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <ManualAttendanceDialog
+                locale={locale}
+                eventId={detail.event.id}
+                members={detail.members}
+              />
+              <RegisterMemberDialog
                 locale={locale}
                 eventId={detail.event.id}
                 members={detail.members}
               />
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {isAr ? "سجلات الحضور والتصحيحات" : "Attendance Records & Correction Logs"}
-          </CardTitle>
+          ) : null}
         </CardHeader>
         <CardContent>
           {detail.attendances.length === 0 ? (

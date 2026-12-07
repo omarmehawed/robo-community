@@ -2,10 +2,14 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import { AccountStatus, AuditResult, PrismaClient } from "../../src/generated/prisma/client";
+import {
+  AccountStatus,
+  AuditResult,
+  PrismaClient,
+  SystemRole,
+} from "../../src/generated/prisma/client";
 import { hashPassword } from "../../src/modules/auth/crypto/password";
 import { strongPasswordSchema, usernameSchema } from "../../src/modules/auth/schemas/auth.schema";
-import { ROLE_KEYS } from "../../src/modules/rbac/constants/permissions";
 import { syncRbacCatalog } from "../../src/modules/rbac/services/rbac-seed.service";
 
 const envFilePath = path.resolve(process.cwd(), ".env");
@@ -89,42 +93,27 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient({ adapter });
 
   try {
-    // Ensure canonical RBAC catalog (including SYSTEM_ADMIN and all permissions) is synchronized
+    // Ensure canonical RBAC catalog (Permission Catalog, 5 Functional Roles, STUDENT defaults) is synchronized
     await syncRbacCatalog(prisma);
-
-    const systemAdminRole = await prisma.role.findUnique({
-      where: { key: ROLE_KEYS.SYSTEM_ADMIN },
-      select: { id: true },
-    });
-
-    if (!systemAdminRole) {
-      throw new Error("Canonical SYSTEM_ADMIN role missing after RBAC catalog sync.");
-    }
 
     // 4. Idempotency & Conflict Safety Check
     const existing = await prisma.user.findUnique({
       where: { username: parsedUsername.data },
-      include: {
-        userRoles: {
-          include: { role: { select: { key: true } } },
-        },
-      },
+      select: { id: true, username: true, status: true, systemRole: true },
     });
 
     if (existing) {
-      const hasSystemAdmin = existing.userRoles.some(
-        (ur) => ur.role.key === ROLE_KEYS.SYSTEM_ADMIN,
-      );
+      const isSuperAdmin = existing.systemRole === SystemRole.SUPER_ADMIN;
 
-      if (hasSystemAdmin && existing.status === AccountStatus.ACTIVE) {
+      if (isSuperAdmin && existing.status === AccountStatus.ACTIVE) {
         process.stdout.write(
-          `[seed:super-admin] Idempotent no-op: @${existing.username} already exists as an ACTIVE ${ROLE_KEYS.SYSTEM_ADMIN}. Existing password and roles preserved.\n`,
+          `[seed:super-admin] Idempotent no-op: @${existing.username} already exists as an ACTIVE ${SystemRole.SUPER_ADMIN}. Existing password and role preserved.\n`,
         );
         return;
       }
 
       console.error(
-        `[seed:super-admin] Conflict: username @${existing.username} already belongs to an incompatible account (status=${existing.status}, hasSystemAdmin=${hasSystemAdmin}). Refusing to promote or overwrite.`,
+        `[seed:super-admin] Conflict: username @${existing.username} already belongs to an incompatible account (status=${existing.status}, systemRole=${existing.systemRole}). Refusing to promote or overwrite.`,
       );
       process.exit(1);
     }
@@ -139,17 +128,11 @@ async function main(): Promise<void> {
           username: parsedUsername.data,
           displayName: "Super Admin",
           passwordHash,
+          systemRole: SystemRole.SUPER_ADMIN,
           status: AccountStatus.ACTIVE,
           passwordChangedAt: now,
         },
-        select: { id: true, username: true, displayName: true, status: true },
-      });
-
-      await tx.userRole.create({
-        data: {
-          userId: user.id,
-          roleId: systemAdminRole.id,
-        },
+        select: { id: true, username: true, displayName: true, status: true, systemRole: true },
       });
 
       await tx.auditLog.create({
@@ -160,7 +143,7 @@ async function main(): Promise<void> {
           targetId: user.id,
           result: AuditResult.SUCCESS,
           metadata: {
-            role: ROLE_KEYS.SYSTEM_ADMIN,
+            systemRole: SystemRole.SUPER_ADMIN,
             environment: nodeEnv,
           },
         },
@@ -170,7 +153,7 @@ async function main(): Promise<void> {
     });
 
     process.stdout.write(
-      `[seed:super-admin] Created Super Admin test account @${created.username} (displayName="${created.displayName}", role=${ROLE_KEYS.SYSTEM_ADMIN}, status=${created.status}, env=${nodeEnv}).\n`,
+      `[seed:super-admin] Created Super Admin test account @${created.username} (displayName="${created.displayName}", systemRole=${created.systemRole}, status=${created.status}, env=${nodeEnv}).\n`,
     );
   } finally {
     await prisma.$disconnect();

@@ -40,9 +40,15 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
 
   const copy = getAuthCopy(locale);
   const canAccessAdmin = hasPermission(authCtx, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
-  const canViewOwnTasks = hasPermission(authCtx, PERMISSIONS.TASKS_VIEW_OWN);
-  const canViewOwnPoints = hasPermission(authCtx, PERMISSIONS.POINTS_VIEW_OWN);
-  const canViewOwnCompetitions = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_OWN);
+  const canViewOwnTasks = hasPermission(authCtx, PERMISSIONS.TASKS_VIEW, {
+    ownerUserId: authCtx.userId,
+  });
+  const canViewOwnPoints = hasPermission(authCtx, PERMISSIONS.POINTS_VIEW, {
+    ownerUserId: authCtx.userId,
+  });
+  const canViewOwnCompetitions = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW, {
+    ownerUserId: authCtx.userId,
+  });
   const isAr = locale === "ar";
 
   return (
@@ -116,7 +122,10 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
             </CardHeader>
             <CardContent className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap gap-2">
-                {authCtx.roles.map((role) => (
+                {[
+                  authCtx.systemRole,
+                  ...(authCtx.functionalRole ? [authCtx.functionalRole] : []),
+                ].map((role) => (
                   <Badge key={role} variant="accent">
                     {role}
                   </Badge>

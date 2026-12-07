@@ -36,7 +36,7 @@ export default async function AdminAuditLogsPage({ params, searchParams }: Audit
 
   const copy = getAdminCopy(locale);
 
-  if (!hasPermission(authCtx, PERMISSIONS.AUDIT_LOGS_VIEW)) {
+  if (!hasPermission(authCtx, PERMISSIONS.SYSTEM_AUDIT_LOGS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">

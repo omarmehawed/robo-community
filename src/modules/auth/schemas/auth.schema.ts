@@ -25,6 +25,21 @@ export const strongPasswordSchema = z
     "Password must include at least one special character.",
   );
 
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("Please provide a valid email address.")
+  .max(254, "Email address must be at most 254 characters.");
+
+export const loginIdentifierSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(
+    (val) => emailSchema.safeParse(val).success || usernameSchema.safeParse(val).success,
+    "Enter a valid email address or username.",
+  );
 export const opaqueTokenSchema = z
   .string()
   .trim()
@@ -32,7 +47,7 @@ export const opaqueTokenSchema = z
   .max(256, "Invalid token.");
 
 export const loginSchema = z.object({
-  username: usernameSchema,
+  username: loginIdentifierSchema,
   password: z.string().min(1, "Password is required.").max(128),
   rememberMe: z.boolean().optional().default(false),
 });
@@ -49,7 +64,7 @@ export const activateAccountSchema = z
   });
 
 export const forgotPasswordSchema = z.object({
-  username: usernameSchema,
+  username: loginIdentifierSchema,
 });
 
 export const resetPasswordSchema = z

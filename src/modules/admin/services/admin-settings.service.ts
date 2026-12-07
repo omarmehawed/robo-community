@@ -33,7 +33,7 @@ const SETTING_META: Record<keyof SystemSettingsValues, { key: string; category: 
 };
 
 export async function getSystemSettings(actor: AuthPrincipal): Promise<SystemSettingsValues> {
-  assertPermission(actor, PERMISSIONS.SETTINGS_SYSTEM_VIEW);
+  assertPermission(actor, PERMISSIONS.SYSTEM_SETTINGS_VIEW);
 
   const prisma = getPrismaClient();
   const rows = await prisma.systemSetting.findMany({
@@ -65,7 +65,7 @@ export async function updateSystemSettings(
   rawInput: SystemSettingsValues,
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ): Promise<SystemSettingsValues> {
-  assertPermission(actor, PERMISSIONS.SETTINGS_SYSTEM_MANAGE);
+  assertPermission(actor, PERMISSIONS.SYSTEM_SETTINGS_MANAGE);
 
   const parsed = systemSettingsSchema.safeParse(rawInput);
   if (!parsed.success) {

@@ -1,16 +1,14 @@
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, Users } from "lucide-react";
 import { type Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/shared";
-import { Alert } from "@/components/ui";
+import { Alert, Button } from "@/components/ui";
 import { getAdminCopy } from "@/content/admin/copy";
 import { isSupportedLocale } from "@/i18n";
-import {
-  listRolesAndPermissions,
-  PROTECTED_SYSTEM_ADMIN_PERMISSIONS,
-} from "@/modules/admin-server";
+import { listFunctionalRolesAndPermissions } from "@/modules/admin-server";
 import { getCurrentAuthContext } from "@/modules/auth-server";
-import { hasPermission, PERMISSIONS } from "@/modules/rbac";
+import { isSuperAdmin } from "@/modules/rbac";
 import { RolesMatrixClient } from "./_components/roles-matrix-client";
 
 export const dynamic = "force-dynamic";
@@ -36,32 +34,46 @@ export default async function AdminRolesPage({ params }: AdminRolesPageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/roles`);
 
-  const copy = getAdminCopy(locale);
+  const isAr = locale === "ar";
 
-  if (!hasPermission(authCtx, PERMISSIONS.RBAC_ROLES_VIEW)) {
+  if (!isSuperAdmin(authCtx)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
           <ShieldAlert className="me-2 inline h-4 w-4" aria-hidden="true" />
-          You do not have permission to view roles and permissions.
+          {isAr
+            ? "هذه الصفحة مقصورة على مدير النظام الأعلى (SUPER_ADMIN) فقط."
+            : "Only SUPER_ADMIN accounts can manage Functional Roles and platform permissions."}
         </Alert>
       </div>
     );
   }
 
-  const data = await listRolesAndPermissions(authCtx);
-  const canManage = hasPermission(authCtx, PERMISSIONS.RBAC_ROLES_MANAGE);
+  const data = await listFunctionalRolesAndPermissions(authCtx);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
-      <PageHeader title={copy.roles.title} description={copy.roles.subtitle} />
+      <PageHeader
+        title={isAr ? "الأدوار الوظيفية والصلاحيات" : "Functional Roles & Permissions"}
+        description={
+          isAr
+            ? "تكوين صلاحيات ونطاقات الأدوار الوظيفية الخمسة ديناميكياً من قاعدة البيانات."
+            : "Dynamically configure permissions and scopes for the five predefined Functional Roles."
+        }
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/${locale}/admin/users`}>
+              <Users className="me-1.5 h-4 w-4" aria-hidden="true" />
+              {isAr ? "المستخدمون والاستثناءات" : "Users & External Overrides"}
+            </Link>
+          </Button>
+        }
+      />
       <RolesMatrixClient
         locale={locale}
-        copy={copy.roles}
-        roles={data.roles}
+        functionalRoles={data.functionalRoles}
+        studentBaselinePermissions={data.studentBaselinePermissions}
         permissions={data.permissions}
-        canManage={canManage}
-        protectedSystemAdminKeys={Array.from(PROTECTED_SYSTEM_ADMIN_PERMISSIONS)}
       />
     </div>
   );

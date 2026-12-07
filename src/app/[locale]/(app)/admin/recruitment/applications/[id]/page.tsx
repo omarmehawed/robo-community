@@ -10,9 +10,9 @@ import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getApplicationDetail } from "@/modules/recruitment-server";
 import {
   ApplicationStatusForm,
-  EvaluationForm,
-  InterviewScheduleForm,
-  OnboardApplicantForm,
+  OnboardApplicantDialog,
+  RecordEvaluationDialog,
+  ScheduleInterviewDialog,
 } from "./_components/application-detail-forms";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +38,7 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/recruitment/applications/${id}`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPLICATIONS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -53,10 +53,19 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
   if (!detail) notFound();
   const { app, preferredCommittee } = detail;
 
-  const canReview = hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPS_REVIEW);
-  const canOnboard =
-    hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPS_DECIDE) &&
-    hasPermission(authCtx, PERMISSIONS.MEMBERS_RECORD_CREATE);
+  const canReview =
+    hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPLICATIONS_EVALUATE, {
+      committeeId: app.preferredCommitteeId,
+    }) ||
+    hasPermission(authCtx, PERMISSIONS.RECRUITMENT_INTERVIEWS_MANAGE, {
+      committeeId: app.preferredCommitteeId,
+    }) ||
+    hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPLICATIONS_DECIDE, {
+      committeeId: app.preferredCommitteeId,
+    });
+  const canOnboard = hasPermission(authCtx, PERMISSIONS.RECRUITMENT_APPLICATIONS_ONBOARD, {
+    committeeId: app.preferredCommitteeId,
+  });
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -72,7 +81,14 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
       <PageHeader
         title={app.applicantFullName}
         description={`${app.applicantEmail} · ${isAr ? app.cycle.titleAr : app.cycle.titleEn}`}
-        actions={<Badge variant="accent">{app.status}</Badge>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">{app.status}</Badge>
+            {canOnboard && app.status === "ACCEPTED" && !app.onboardedMemberId ? (
+              <OnboardApplicantDialog locale={locale} applicationId={app.id} />
+            ) : null}
+          </div>
+        }
       />
 
       <Card>
@@ -142,55 +158,56 @@ export default async function ApplicationDetailPage({ params }: PageProps) {
         </Card>
       ) : null}
 
-      {canOnboard && app.status === "ACCEPTED" && !app.onboardedMemberId ? (
-        <Card variant="highlighted">
-          <CardHeader>
-            <CardTitle>{isAr ? "ضم المتقدم كعضو رسمي" : "Onboard Accepted Applicant"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <OnboardApplicantForm locale={locale} applicationId={app.id} />
-          </CardContent>
-        </Card>
-      ) : null}
-
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>{isAr ? "التقييمات" : "Evaluations"}</CardTitle>
+            {canReview ? <RecordEvaluationDialog locale={locale} applicationId={app.id} /> : null}
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {app.evaluations.map((ev) => (
-              <div key={ev.id} className="border-border rounded-lg border p-3 text-sm">
-                <div className="text-brand-primary font-semibold">{ev.overallAssessment}</div>
-                {ev.privateNotes ? (
-                  <p className="text-muted-foreground mt-1 text-xs">{ev.privateNotes}</p>
-                ) : null}
-                <div className="text-muted-foreground mt-2 text-xs">
-                  {formatDate(ev.createdAt, locale)}
+            {app.evaluations.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                {isAr ? "لا توجد تقييمات مسجلة بعد." : "No evaluations recorded yet."}
+              </p>
+            ) : (
+              app.evaluations.map((ev) => (
+                <div key={ev.id} className="border-border rounded-lg border p-3 text-sm">
+                  <div className="text-brand-primary font-semibold">{ev.overallAssessment}</div>
+                  {ev.privateNotes ? (
+                    <p className="text-muted-foreground mt-1 text-xs">{ev.privateNotes}</p>
+                  ) : null}
+                  <div className="text-muted-foreground mt-2 text-xs">
+                    {formatDate(ev.createdAt, locale)}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {canReview ? <EvaluationForm locale={locale} applicationId={app.id} /> : null}
+              ))
+            )}
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>{isAr ? "المقابلات" : "Interviews"}</CardTitle>
+            {canReview ? <ScheduleInterviewDialog locale={locale} applicationId={app.id} /> : null}
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {app.interviews.map((iv) => (
-              <div key={iv.id} className="border-border rounded-lg border p-3 text-sm">
-                <div className="text-brand-primary font-semibold">
-                  {formatDate(iv.scheduledAt, locale)} · {iv.status}
+            {app.interviews.length === 0 ? (
+              <p className="text-muted-foreground text-sm">
+                {isAr ? "لا توجد مقابلات مجدولة بعد." : "No interviews scheduled yet."}
+              </p>
+            ) : (
+              app.interviews.map((iv) => (
+                <div key={iv.id} className="border-border rounded-lg border p-3 text-sm">
+                  <div className="text-brand-primary font-semibold">
+                    {formatDate(iv.scheduledAt, locale)} · {iv.status}
+                  </div>
+                  <div className="text-muted-foreground text-xs">{iv.locationOrMeeting}</div>
+                  {iv.privateNotes ? (
+                    <p className="text-muted-foreground mt-1 text-xs">{iv.privateNotes}</p>
+                  ) : null}
                 </div>
-                <div className="text-muted-foreground text-xs">{iv.locationOrMeeting}</div>
-                {iv.privateNotes ? (
-                  <p className="text-muted-foreground mt-1 text-xs">{iv.privateNotes}</p>
-                ) : null}
-              </div>
-            ))}
-            {canReview ? <InterviewScheduleForm locale={locale} applicationId={app.id} /> : null}
+              ))
+            )}
           </CardContent>
         </Card>
       </div>

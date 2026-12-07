@@ -68,7 +68,9 @@ export async function resolveAuthorizedFileDelivery(
     if (submission) {
       if (hasPermission(authCtx, PERMISSIONS.COMPETITIONS_SUBMISSIONS_REVIEW)) {
         authorized = true;
-      } else if (hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_OWN)) {
+      } else if (
+        hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW, { ownerUserId: authCtx.userId })
+      ) {
         const member = await prisma.member.findUnique({
           where: { userId: authCtx.userId },
           select: { id: true },
@@ -89,12 +91,12 @@ export async function resolveAuthorizedFileDelivery(
   } else if (file.module === "COMPETITION_RESULT_EVIDENCE") {
     authorized =
       hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_MANAGE) ||
-      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE_PUBLIC) ||
-      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_ALL);
+      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_RESULTS_APPROVE) ||
+      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW);
   } else if (file.module === "COMPETITION_STAGE_FILE") {
     authorized =
       hasPermission(authCtx, PERMISSIONS.COMPETITIONS_STAGES_MANAGE) ||
-      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_ALL);
+      hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW);
   } else if (file.uploadedById === authCtx.userId) {
     authorized = true;
   }

@@ -32,6 +32,7 @@ enum AccountStatus {
   CREATED
   PENDING_ACTIVATION
   ACTIVE
+  FROZEN
   SUSPENDED
   DISABLED
 
@@ -64,13 +65,36 @@ enum MembershipStatus {
   @@map("membership_status")
 }
 
-enum LeadershipPosition {
+enum SystemRole {
+  SUPER_ADMIN
+  STUDENT
+
+  @@map("system_role")
+}
+
+enum FunctionalRoleKey {
   BOARD_HEAD
   BOARD_VICE_HEAD
   COMMITTEE_HEAD
   COMMITTEE_VICE_HEAD
+  COMMITTEE_MEMBER
 
-  @@map("leadership_position")
+  @@map("functional_role_key")
+}
+
+enum PermissionScope {
+  GLOBAL
+  COMMITTEE
+  OWN
+
+  @@map("permission_scope")
+}
+
+enum PermissionOverrideEffect {
+  GRANT
+  DENY
+
+  @@map("permission_override_effect")
 }
 
 // Phase 7 — Recruitment
@@ -258,8 +282,10 @@ model ContactSubmission {
 model User {
   id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   username            String        @unique @db.VarChar(64)
+  email               String?       @unique @db.VarChar(254)
   displayName         String        @map("display_name") @db.VarChar(120)
   passwordHash        String?       @map("password_hash") @db.Text
+  systemRole          SystemRole    @default(STUDENT) @map("system_role")
   status              AccountStatus @default(CREATED)
   failedLoginAttempts Int           @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime?     @map("locked_until") @db.Timestamptz(3)
@@ -268,19 +294,23 @@ model User {
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  sessions               Session[]
-  userRoles              UserRole[]               @relation("UserRoleMember")
-  assignedRoles          UserRole[]               @relation("UserRoleAssigner")
-  activationTokens       AccountActivationToken[] @relation("ActivationTokenUser")
-  issuedActivationTokens AccountActivationToken[] @relation("ActivationTokenCreator")
-  passwordResetRequests  PasswordResetRequest[]   @relation("ResetRequestUser")
-  reviewedResetRequests  PasswordResetRequest[]   @relation("ResetRequestReviewer")
-  passwordResetTokens    PasswordResetToken[]     @relation("ResetTokenUser")
-  issuedResetTokens      PasswordResetToken[]     @relation("ResetTokenCreator")
-  auditLogs              AuditLog[]               @relation("AuditLogActor")
-  memberProfile          Member?
+  sessions                  Session[]
+  functionalRoleAssignments FunctionalRoleAssignment[] @relation("FunctionalRoleAssignmentUser")
+  assignedFunctionalRoles   FunctionalRoleAssignment[] @relation("FunctionalRoleAssignmentAssigner")
+  permissionOverrides       UserPermissionOverride[]   @relation("UserPermissionOverrideTarget")
+  createdOverrides          UserPermissionOverride[]   @relation("UserPermissionOverrideCreator")
+  revokedOverrides          UserPermissionOverride[]   @relation("UserPermissionOverrideRevoker")
+  activationTokens          AccountActivationToken[]   @relation("ActivationTokenUser")
+  issuedActivationTokens    AccountActivationToken[]   @relation("ActivationTokenCreator")
+  passwordResetRequests     PasswordResetRequest[]     @relation("ResetRequestUser")
+  reviewedResetRequests     PasswordResetRequest[]     @relation("ResetRequestReviewer")
+  passwordResetTokens       PasswordResetToken[]       @relation("ResetTokenUser")
+  issuedResetTokens         PasswordResetToken[]       @relation("ResetTokenCreator")
+  auditLogs                 AuditLog[]                 @relation("AuditLogActor")
+  memberProfile             Member?
 
   @@index([status])
+  @@index([systemRole, status])
   @@map("users")
 }
 
@@ -299,72 +329,119 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt, expiresAt])
+  @@index([revokedAt, expiresAt])
   @@index([expiresAt])
   @@map("sessions")
 }
 
-model Role {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  key           String   @unique @db.VarChar(64)
-  nameEn        String   @map("name_en") @db.VarChar(120)
-  nameAr        String   @map("name_ar") @db.VarChar(120)
-  descriptionEn String   @map("description_en") @db.Text
-  descriptionAr String   @map("description_ar") @db.Text
-  isSystem      Boolean  @default(false) @map("is_system")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-
-  rolePermissions RolePermission[]
-  userRoles       UserRole[]
-
-  @@map("roles")
-}
-
 model Permission {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  key           String   @unique @db.VarChar(128)
-  module        String   @db.VarChar(48)
-  resource      String   @db.VarChar(48)
-  action        String   @db.VarChar(32)
-  scope         String   @db.VarChar(32)
-  descriptionEn String   @map("description_en") @db.Text
-  descriptionAr String   @map("description_ar") @db.Text
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                    String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                   String            @unique @db.VarChar(128)
+  module                String            @db.VarChar(48)
+  nameEn                String            @map("name_en") @db.VarChar(140)
+  nameAr                String            @map("name_ar") @db.VarChar(140)
+  descriptionEn         String            @map("description_en") @db.Text
+  descriptionAr         String            @map("description_ar") @db.Text
+  allowedScopes         PermissionScope[] @map("allowed_scopes")
+  alumniAllowedScopes   PermissionScope[] @default([]) @map("alumni_allowed_scopes")
+  isSuperAdminOnly      Boolean           @default(false) @map("is_super_admin_only")
+  allowExternalOverride Boolean           @default(true) @map("allow_external_override")
+  isOperational         Boolean           @default(true) @map("is_operational")
+  isActive              Boolean           @default(true) @map("is_active")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  rolePermissions RolePermission[]
+  systemRolePermissions     SystemRolePermission[]
+  functionalRolePermissions FunctionalRolePermission[]
+  userOverrides             UserPermissionOverride[]
 
-  @@index([module, resource])
+  @@index([module, isActive])
   @@map("permissions")
 }
 
-model RolePermission {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  roleId       String   @map("role_id") @db.Uuid
-  permissionId String   @map("permission_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+model SystemRolePermission {
+  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  systemRole   SystemRole      @map("system_role")
+  permissionId String          @map("permission_id") @db.Uuid
+  scope        PermissionScope @default(OWN)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
-  @@unique([roleId, permissionId])
+  @@unique([systemRole, permissionId])
   @@index([permissionId])
-  @@map("role_permissions")
+  @@map("system_role_permissions")
 }
 
-model UserRole {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  roleId       String   @map("role_id") @db.Uuid
-  assignedById String?  @map("assigned_by_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+model FunctionalRole {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key               FunctionalRoleKey @unique
+  nameEn            String            @map("name_en") @db.VarChar(120)
+  nameAr            String            @map("name_ar") @db.VarChar(120)
+  descriptionEn     String            @map("description_en") @db.Text
+  descriptionAr     String            @map("description_ar") @db.Text
+  requiresCommittee Boolean           @default(false) @map("requires_committee")
+  isSingleOccupant  Boolean           @default(false) @map("is_single_occupant")
+  sortOrder         Int               @default(1) @map("sort_order")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user       User  @relation("UserRoleMember", fields: [userId], references: [id], onDelete: Cascade)
-  role       Role  @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  assignedBy User? @relation("UserRoleAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  permissions FunctionalRolePermission[]
+  assignments FunctionalRoleAssignment[]
 
-  @@unique([userId, roleId])
-  @@index([roleId])
-  @@map("user_roles")
+  @@map("functional_roles")
+}
+
+model FunctionalRolePermission {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  functionalRoleId String          @map("functional_role_id") @db.Uuid
+  permissionId     String          @map("permission_id") @db.Uuid
+  scope            PermissionScope
+  updatedById      String?         @map("updated_by_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  functionalRole FunctionalRole @relation(fields: [functionalRoleId], references: [id], onDelete: Cascade)
+  permission     Permission     @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([functionalRoleId, permissionId])
+  @@index([permissionId])
+  @@map("functional_role_permissions")
+}
+
+model UserPermissionOverride {
+  id            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String                   @map("user_id") @db.Uuid
+  permissionId  String                   @map("permission_id") @db.Uuid
+  effect        PermissionOverrideEffect
+  scope         PermissionScope
+  committeeId   String?                  @map("committee_id") @db.Uuid
+  reason        String                   @db.Text
+  createdById   String                   @map("created_by_id") @db.Uuid
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt     DateTime?                @map("revoked_at") @db.Timestamptz(3)
+  revokedById   String?                  @map("revoked_by_id") @db.Uuid
+  revokedReason String?                  @map("revoked_reason") @db.Text
+
+  user       User       @relation("UserPermissionOverrideTarget", fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  committee  Committee? @relation(fields: [committeeId], references: [id], onDelete: Restrict)
+  createdBy  User       @relation("UserPermissionOverrideCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  revokedBy  User?      @relation("UserPermissionOverrideRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@index([permissionId, revokedAt])
+  @@index([committeeId])
+  @@map("user_permission_overrides")
+}
+
+model RbacSeedVersion {
+  versionKey String   @id @map("version_key") @db.VarChar(80)
+  checksum   String   @db.VarChar(64)
+  notes      String?  @db.Text
+  appliedAt  DateTime @default(now()) @map("applied_at") @db.Timestamptz(3)
+
+  @@map("rbac_seed_versions")
 }
 
 model AccountActivationToken {
@@ -451,6 +528,7 @@ model AuditLog {
 
   @@index([actorUserId, createdAt])
   @@index([action, createdAt])
+  @@index([result, createdAt])
   @@index([createdAt])
   @@map("audit_logs")
 }
@@ -481,8 +559,9 @@ model Committee {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships          CommitteeMembership[]
-  leadershipAssignments LeadershipAssignment[]
+  memberships               CommitteeMembership[]
+  functionalRoleAssignments FunctionalRoleAssignment[]
+  permissionOverrides       UserPermissionOverride[]
 
   @@map("committees")
 }
@@ -501,12 +580,13 @@ model Member {
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user                  User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  committeeMemberships  CommitteeMembership[]
-  leadershipAssignments LeadershipAssignment[]
-  statusHistory         MembershipStatusHistory[]
+  user                      User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  committeeMemberships      CommitteeMembership[]
+  functionalRoleAssignments FunctionalRoleAssignment[]
+  statusHistory             MembershipStatusHistory[]
 
   @@index([status])
+  @@index([status, joinedAt])
   @@index([fullNameEn])
   @@map("members")
 }
@@ -529,24 +609,30 @@ model CommitteeMembership {
   @@map("committee_memberships")
 }
 
-model LeadershipAssignment {
-  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  memberId     String             @map("member_id") @db.Uuid
-  position     LeadershipPosition
-  committeeId  String?            @map("committee_id") @db.Uuid
-  startedAt    DateTime           @default(now()) @map("started_at") @db.Timestamptz(3)
-  endedAt      DateTime?          @map("ended_at") @db.Timestamptz(3)
-  assignedById String?            @map("assigned_by_id") @db.Uuid
-  notes        String?            @db.Text
-  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+model FunctionalRoleAssignment {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String?           @map("user_id") @db.Uuid
+  memberId         String            @map("member_id") @db.Uuid
+  functionalRoleId String            @map("functional_role_id") @db.Uuid
+  roleKey          FunctionalRoleKey @map("role_key")
+  committeeId      String?           @map("committee_id") @db.Uuid
+  startedAt        DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  endedAt          DateTime?         @map("ended_at") @db.Timestamptz(3)
+  assignedById     String?           @map("assigned_by_id") @db.Uuid
+  notes            String?           @db.Text
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  member    Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  committee Committee? @relation(fields: [committeeId], references: [id], onDelete: Restrict)
+  user           User?          @relation("FunctionalRoleAssignmentUser", fields: [userId], references: [id], onDelete: SetNull)
+  member         Member         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  functionalRole FunctionalRole @relation(fields: [functionalRoleId], references: [id], onDelete: Restrict)
+  committee      Committee?     @relation(fields: [committeeId], references: [id], onDelete: Restrict)
+  assignedBy     User?          @relation("FunctionalRoleAssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
 
   @@index([memberId, endedAt])
-  @@index([position, endedAt])
+  @@index([userId, endedAt])
+  @@index([roleKey, endedAt])
   @@index([committeeId, endedAt])
-  @@map("leadership_assignments")
+  @@map("functional_role_assignments")
 }
 
 model MembershipStatusHistory {
@@ -612,6 +698,7 @@ model RecruitmentApplication {
   decisionAt           DateTime?         @map("decision_at") @db.Timestamptz(3)
   decisionNotes        String?           @map("decision_notes") @db.Text
   onboardedMemberId    String?           @unique @map("onboarded_member_id") @db.Uuid
+  onboardedUserId      String?           @unique @map("onboarded_user_id") @db.Uuid
   createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -621,7 +708,8 @@ model RecruitmentApplication {
   statusHistory ApplicationStatusHistory[]
 
   @@index([cycleId, status])
-  @@index([preferredCommitteeId])
+  @@index([preferredCommitteeId, createdAt])
+  @@index([createdAt])
   @@map("recruitment_applications")
 }
 
@@ -695,6 +783,7 @@ model PointTransaction {
 
   @@unique([memberId, source, sourceRefKey])
   @@index([memberId, status])
+  @@index([memberId, createdAt])
   @@index([status, createdAt])
   @@map("point_transactions")
 }
@@ -746,7 +835,8 @@ model Achievement {
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([approvalStatus, isPublic])
+  @@index([approvalStatus, isPublic, achievedAt])
+  @@index([committeeId, achievedAt])
   @@index([memberId])
   @@map("achievements")
 }
@@ -774,7 +864,7 @@ model Task {
   assignments TaskAssignment[]
 
   @@index([status, dueAt])
-  @@index([committeeId])
+  @@index([committeeId, createdAt])
   @@map("tasks")
 }
 
@@ -813,6 +903,7 @@ model TaskSubmission {
   assignment TaskAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
 
   @@index([assignmentId, createdAt])
+  @@index([reviewStatus, createdAt])
   @@map("task_submissions")
 }
 

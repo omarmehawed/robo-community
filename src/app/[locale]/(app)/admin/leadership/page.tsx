@@ -9,7 +9,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getLeadershipOverview } from "@/modules/members-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
-import { AssignLeadershipForm, EndLeadershipButton } from "./_components/leadership-forms";
+import { AssignLeadershipDialog, EndLeadershipButton } from "./_components/leadership-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export default async function AdminLeadershipPage({ params }: AdminLeadershipPag
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/leadership`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.COMMITTEES_RECORD_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.LEADERSHIP_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -48,7 +48,9 @@ export default async function AdminLeadershipPage({ params }: AdminLeadershipPag
   }
 
   const data = await getLeadershipOverview(authCtx);
-  const canManage = hasPermission(authCtx, PERMISSIONS.LEADERSHIP_ASSIGNMENT_MANAGE);
+  const canManage =
+    hasPermission(authCtx, PERMISSIONS.LEADERSHIP_ASSIGN_BOARD) ||
+    hasPermission(authCtx, PERMISSIONS.LEADERSHIP_ASSIGN_COMMITTEE);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8">
@@ -59,15 +61,16 @@ export default async function AdminLeadershipPage({ params }: AdminLeadershipPag
             ? "مجلس الإدارة (الرئيس والنائب) وقيادات اللجان السبع (رئيس ونائب لكل لجنة) مع حفظ السجل التاريخي."
             : "Board Head, Board Vice Head, and Committee Heads & Vice Heads across ROBO's seven committees with full historical preservation."
         }
+        actions={
+          canManage ? (
+            <AssignLeadershipDialog
+              locale={locale}
+              committees={data.committees}
+              activeMembers={data.activeMembers}
+            />
+          ) : null
+        }
       />
-
-      {canManage ? (
-        <AssignLeadershipForm
-          locale={locale}
-          committees={data.committees}
-          activeMembers={data.activeMembers}
-        />
-      ) : null}
 
       {/* Board Leadership */}
       <section className="flex flex-col gap-4">

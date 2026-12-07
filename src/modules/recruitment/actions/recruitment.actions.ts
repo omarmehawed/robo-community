@@ -233,17 +233,22 @@ export async function onboardApplicantAction(
 
   const applicationId = String(formData.get("applicationId") ?? "");
   try {
+    const username = String(formData.get("username") ?? "").trim();
+    const committeeId = String(formData.get("committeeId") ?? "").trim();
     await onboardAcceptedApplicant(
       authCtx,
       {
         applicationId,
         memberCode: String(formData.get("memberCode") ?? ""),
+        ...(username ? { username } : {}),
+        ...(committeeId ? { committeeId } : {}),
       },
       await getMeta(),
     );
     revalidatePath(`/${locale}/admin/recruitment`);
     revalidatePath(`/${locale}/admin/recruitment/applications/${applicationId}`);
     revalidatePath(`/${locale}/admin/members`);
+    revalidatePath(`/${locale}/admin/users`);
     return { status: "success" };
   } catch (error) {
     return {

@@ -102,7 +102,10 @@ export default async function AccountSecurityPage({ params }: SecurityPageProps)
                     {copy.security.assignedRoles}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {authCtx.roles.map((role) => (
+                    {[
+                      authCtx.systemRole,
+                      ...(authCtx.functionalRole ? [authCtx.functionalRole] : []),
+                    ].map((role) => (
                       <Badge key={role} variant="accent">
                         {role}
                       </Badge>

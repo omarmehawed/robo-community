@@ -8,7 +8,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getAdminTasksDashboardData } from "@/modules/tasks-server";
-import { CreateTaskForm, ReviewSubmissionForm } from "./_components/tasks-forms";
+import { CreateTaskDialog, ReviewSubmissionForm } from "./_components/tasks-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,7 @@ export default async function AdminTasksPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/tasks`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.TASKS_VIEW_ALL)) {
+  if (!hasPermission(authCtx, PERMISSIONS.TASKS_VIEW)) {
     return (
       <div className="mx-auto max-w-4xl">
         <Alert variant="danger">
@@ -47,7 +47,9 @@ export default async function AdminTasksPage({ params }: PageProps) {
   }
 
   const data = await getAdminTasksDashboardData(authCtx);
-  const canManage = hasPermission(authCtx, PERMISSIONS.TASKS_MANAGE);
+  const canManage =
+    hasPermission(authCtx, PERMISSIONS.TASKS_CREATE) ||
+    hasPermission(authCtx, PERMISSIONS.TASKS_ASSIGN);
   const canReview = hasPermission(authCtx, PERMISSIONS.TASKS_REVIEW);
 
   return (
@@ -58,6 +60,11 @@ export default async function AdminTasksPage({ params }: PageProps) {
           isAr
             ? "إنشاء المهام وتعيينها للأعضاء أو اللجان، ومراجعة تسليمات الأعضاء وربطها بنقاط معلّقة."
             : "Create and assign tasks to individuals, groups, or committees, and review submissions with pending Points integration."
+        }
+        actions={
+          canManage ? (
+            <CreateTaskDialog locale={locale} members={data.members} committees={data.committees} />
+          ) : null
         }
       />
 
@@ -103,17 +110,6 @@ export default async function AdminTasksPage({ params }: PageProps) {
           </CardContent>
         </Card>
       </Grid>
-
-      {canManage ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{isAr ? "إنشاء وتعيين مهمة جديدة" : "Create & Assign New Task"}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CreateTaskForm locale={locale} members={data.members} committees={data.committees} />
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Pending Submissions Review Queue */}
       <Card>

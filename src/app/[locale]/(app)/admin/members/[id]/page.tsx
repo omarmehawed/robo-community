@@ -9,7 +9,10 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { getMemberProfileById, listCommitteesWithStats } from "@/modules/members-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
-import { MemberLifecycleForms } from "./_components/member-actions-forms";
+import {
+  TransferCommitteeDialog,
+  UpdateMemberStatusDialog,
+} from "./_components/member-actions-forms";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +44,10 @@ export default async function AdminMemberProfilePage({ params }: MemberProfilePa
     notFound();
   }
 
-  const canUpdate = hasPermission(authCtx, PERMISSIONS.MEMBERS_RECORD_UPDATE);
+  const canUpdate =
+    hasPermission(authCtx, PERMISSIONS.MEMBERS_UPDATE) ||
+    hasPermission(authCtx, PERMISSIONS.MEMBERS_COMMITTEE_TRANSFER) ||
+    hasPermission(authCtx, PERMISSIONS.MEMBERS_STATUS_UPDATE);
   const committees = canUpdate ? await listCommitteesWithStats(authCtx) : [];
 
   return (
@@ -68,17 +74,34 @@ export default async function AdminMemberProfilePage({ params }: MemberProfilePa
         title={isAr ? profile.fullNameAr : profile.fullNameEn}
         description={isAr ? profile.fullNameEn : profile.fullNameAr}
         actions={
-          <Badge
-            variant={
-              profile.status === "ACTIVE"
-                ? "success"
-                : profile.status === "ALUMNI"
-                  ? "primary"
-                  : "neutral"
-            }
-          >
-            {profile.status}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                profile.status === "ACTIVE"
+                  ? "success"
+                  : profile.status === "ALUMNI"
+                    ? "primary"
+                    : "neutral"
+              }
+            >
+              {profile.status}
+            </Badge>
+            {canUpdate ? (
+              <>
+                <TransferCommitteeDialog
+                  locale={locale}
+                  memberId={profile.id}
+                  currentCommitteeId={profile.activeCommittee?.id ?? null}
+                  committees={committees}
+                />
+                <UpdateMemberStatusDialog
+                  locale={locale}
+                  memberId={profile.id}
+                  currentStatus={profile.status}
+                />
+              </>
+            ) : null}
+          </div>
         }
       />
 
@@ -173,17 +196,6 @@ export default async function AdminMemberProfilePage({ params }: MemberProfilePa
           </CardContent>
         </Card>
       </Grid>
-
-      {/* Permission-aware Lifecycle & Transfer Controls */}
-      {canUpdate ? (
-        <MemberLifecycleForms
-          locale={locale}
-          memberId={profile.id}
-          currentStatus={profile.status}
-          currentCommitteeId={profile.activeCommittee?.id ?? null}
-          committees={committees}
-        />
-      ) : null}
 
       {/* C. Preserved Membership & Committee History */}
       <Grid cols={2} gap="medium">

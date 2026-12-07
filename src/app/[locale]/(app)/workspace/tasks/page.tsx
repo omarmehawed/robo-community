@@ -32,7 +32,7 @@ export default async function MemberWorkspaceTasksPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/workspace/tasks`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.TASKS_VIEW_OWN)) {
+  if (!hasPermission(authCtx, PERMISSIONS.TASKS_VIEW, { ownerUserId: authCtx.userId })) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <Alert variant="danger">

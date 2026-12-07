@@ -33,7 +33,7 @@ export default async function MemberWorkspacePointsPage({ params }: PageProps) {
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/workspace/points`);
 
-  if (!hasPermission(authCtx, PERMISSIONS.POINTS_VIEW_OWN)) {
+  if (!hasPermission(authCtx, PERMISSIONS.POINTS_VIEW, { ownerUserId: authCtx.userId })) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <Alert variant="danger">

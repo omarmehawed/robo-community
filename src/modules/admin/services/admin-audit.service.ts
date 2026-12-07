@@ -1,5 +1,6 @@
 import "server-only";
 import { type AuditResult, type Prisma } from "@/generated/prisma/client";
+import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { assertPermission, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
 
@@ -38,11 +39,12 @@ export async function queryAuditLogs(
   actor: AuthPrincipal,
   input: AuditLogQueryInput,
 ): Promise<AuditLogPageResult> {
-  assertPermission(actor, PERMISSIONS.AUDIT_LOGS_VIEW);
+  assertPermission(actor, PERMISSIONS.SYSTEM_AUDIT_LOGS_VIEW);
 
-  const pageSize = Math.min(Math.max(input.pageSize ?? 20, 5), 100);
-  const page = Math.max(input.page ?? 1, 1);
-  const skip = (page - 1) * pageSize;
+  const { page, pageSize, skip, take } = normalizePagination({
+    page: input.page,
+    pageSize: input.pageSize,
+  });
 
   const where: Prisma.AuditLogWhereInput = {};
   if (input.action && input.action !== "ALL") {
@@ -66,10 +68,17 @@ export async function queryAuditLogs(
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
-      take: pageSize,
-      include: {
+      take,
+      select: {
+        id: true,
+        action: true,
+        result: true,
+        targetType: true,
+        targetId: true,
+        ipAddress: true,
+        createdAt: true,
         actor: {
           select: { username: true },
         },
@@ -83,7 +92,7 @@ export async function queryAuditLogs(
     }),
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const meta = buildPaginationMeta(totalCount, page, pageSize);
 
   return {
     items: rows.map((row) => ({
@@ -96,10 +105,10 @@ export async function queryAuditLogs(
       ipAddress: row.ipAddress,
       createdAt: row.createdAt,
     })),
-    totalCount,
-    page,
-    pageSize,
-    totalPages,
+    totalCount: meta.totalCount,
+    page: meta.page,
+    pageSize: meta.pageSize,
+    totalPages: meta.totalPages,
     distinctActions: actionGroups.map((g) => g.action),
   };
 }

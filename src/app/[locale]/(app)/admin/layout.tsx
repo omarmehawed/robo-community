@@ -62,7 +62,8 @@ export default async function AdminLayout({ children, params }: AdminLayoutProps
       user={{
         displayName: authCtx.displayName,
         username: authCtx.username,
-        roles: authCtx.roles,
+        systemRole: authCtx.systemRole,
+        roles: [authCtx.systemRole, ...(authCtx.functionalRole ? [authCtx.functionalRole] : [])],
         permissions: authCtx.permissions,
       }}
     >

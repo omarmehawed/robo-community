@@ -62,9 +62,9 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
   const overview = await getAdminOverviewData(authCtx);
   const todayFormatted = formatDate(new Date().toISOString(), locale);
 
-  const canViewRoles = hasPermission(authCtx, PERMISSIONS.RBAC_ROLES_VIEW);
-  const canViewAudit = hasPermission(authCtx, PERMISSIONS.AUDIT_LOGS_VIEW);
-  const canViewSettings = hasPermission(authCtx, PERMISSIONS.SETTINGS_SYSTEM_VIEW);
+  const canViewRoles = hasPermission(authCtx, PERMISSIONS.SYSTEM_ROLES_MANAGE);
+  const canViewAudit = hasPermission(authCtx, PERMISSIONS.SYSTEM_AUDIT_LOGS_VIEW);
+  const canViewSettings = hasPermission(authCtx, PERMISSIONS.SYSTEM_SETTINGS_VIEW);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8">
@@ -85,11 +85,13 @@ export default async function AdminOverviewPage({ params }: AdminOverviewPagePro
             <p className="type-body-md text-text-inverse/80 max-w-2xl">{copy.overview.subtitle}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {authCtx.roles.map((role) => (
-              <Badge key={role} variant="accent">
-                {role}
-              </Badge>
-            ))}
+            {[authCtx.systemRole, ...(authCtx.functionalRole ? [authCtx.functionalRole] : [])].map(
+              (role) => (
+                <Badge key={role} variant="accent">
+                  {role}
+                </Badge>
+              ),
+            )}
           </div>
         </div>
       </div>

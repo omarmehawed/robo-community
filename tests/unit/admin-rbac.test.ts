@@ -1,57 +1,79 @@
 import { describe, expect, it } from "vitest";
-import { AuthorizationError, ConflictError } from "@/lib/errors";
+import { AuthorizationError, ValidationError } from "@/lib/errors";
+import { systemSettingsSchema } from "@/modules/admin-server";
 import {
-  assertSafeRolePermissionMutation,
-  PROTECTED_SYSTEM_ADMIN_PERMISSIONS,
-  systemSettingsSchema,
-} from "@/modules/admin-server";
-import { PERMISSIONS, ROLE_KEYS } from "@/modules/rbac";
+  assertValidExternalOverride,
+  assertValidFunctionalRolePermission,
+  PERMISSIONS,
+  requireSuperAdmin,
+  SYSTEM_ROLES,
+  type AuthPrincipal,
+} from "@/modules/rbac";
 
-describe("Phase 5 — Admin RBAC Safety Guards & Settings Validation", () => {
-  it("prevents revoking critical SYSTEM_ADMIN governance permissions", () => {
-    for (const permKey of PROTECTED_SYSTEM_ADMIN_PERMISSIONS) {
-      expect(() =>
-        assertSafeRolePermissionMutation({
-          actorRoles: [ROLE_KEYS.SYSTEM_ADMIN],
-          targetRoleKey: ROLE_KEYS.SYSTEM_ADMIN,
-          permissionKey: permKey,
-          granted: false,
-        }),
-      ).toThrow(ConflictError);
-    }
+describe("Admin RBAC Safety Guards & Settings Validation", () => {
+  const superAdmin: AuthPrincipal = {
+    userId: "u-super",
+    username: "superadmin",
+    displayName: "Super Admin",
+    systemRole: SYSTEM_ROLES.SUPER_ADMIN,
+    functionalRole: null,
+    membershipStatus: null,
+    memberId: null,
+    activeCommitteeId: null,
+    effectiveGrants: [],
+    permissions: [],
+  };
+
+  const boardHead: AuthPrincipal = {
+    userId: "u-board",
+    username: "board.head",
+    displayName: "Board Head",
+    systemRole: SYSTEM_ROLES.STUDENT,
+    functionalRole: "BOARD_HEAD",
+    membershipStatus: "ACTIVE",
+    memberId: "m-board",
+    activeCommitteeId: "c-core-tech",
+    effectiveGrants: [],
+    permissions: [],
+  };
+
+  it("blocks non-SUPER_ADMIN actors from RBAC governance endpoints", () => {
+    expect(() => requireSuperAdmin(boardHead)).toThrow(AuthorizationError);
+    expect(() => requireSuperAdmin(superAdmin)).not.toThrow();
   });
 
-  it("blocks non-SYSTEM_ADMIN actors from modifying SYSTEM_ADMIN role", () => {
+  it("blocks assigning SUPER_ADMIN-only permissions to Functional Roles or External Overrides", () => {
     expect(() =>
-      assertSafeRolePermissionMutation({
-        actorRoles: [ROLE_KEYS.ADMIN],
-        targetRoleKey: ROLE_KEYS.SYSTEM_ADMIN,
-        permissionKey: PERMISSIONS.MEMBERS_RECORD_CREATE,
-        granted: true,
+      assertValidFunctionalRolePermission({
+        permissionKey: PERMISSIONS.SYSTEM_ROLES_MANAGE,
+        scope: "GLOBAL",
+      }),
+    ).toThrow(AuthorizationError);
+
+    expect(() =>
+      assertValidExternalOverride({
+        permissionKey: PERMISSIONS.SYSTEM_EXTERNAL_PERMISSIONS_MANAGE,
+        effect: "GRANT",
+        scope: "GLOBAL",
+        committeeId: null,
       }),
     ).toThrow(AuthorizationError);
   });
 
-  it("prevents an administrator from revoking their own admin dashboard or RBAC access", () => {
+  it("allows valid scopes on assignable Functional Role permissions", () => {
     expect(() =>
-      assertSafeRolePermissionMutation({
-        actorRoles: [ROLE_KEYS.ADMIN],
-        targetRoleKey: ROLE_KEYS.ADMIN,
-        permissionKey: PERMISSIONS.ADMIN_DASHBOARD_VIEW,
-        granted: false,
-      }),
-    ).toThrow(ConflictError);
-  });
-
-  it("allows SYSTEM_ADMIN to toggle non-protected permissions on ADMIN and MEMBER roles", () => {
-    expect(() =>
-      assertSafeRolePermissionMutation({
-        actorRoles: [ROLE_KEYS.SYSTEM_ADMIN],
-        targetRoleKey: ROLE_KEYS.ADMIN,
-        permissionKey: PERMISSIONS.MEMBERS_RECORD_CREATE,
-        granted: false,
+      assertValidFunctionalRolePermission({
+        permissionKey: PERMISSIONS.MEMBERS_DIRECTORY_VIEW,
+        scope: "COMMITTEE",
       }),
     ).not.toThrow();
+
+    expect(() =>
+      assertValidFunctionalRolePermission({
+        permissionKey: PERMISSIONS.LEADERSHIP_ASSIGN_BOARD,
+        scope: "COMMITTEE",
+      }),
+    ).toThrow(ValidationError);
   });
 
   it("validates system settings bounds strictly", () => {

@@ -105,8 +105,8 @@ const authCopyEn: AuthCopy = {
     backToHome: "Back to ROBO Website",
     showPassword: "Show password",
     hidePassword: "Hide password",
-    usernameLabel: "Username",
-    usernamePlaceholder: "e.g. ahmed.hassan",
+    usernameLabel: "Email or Username",
+    usernamePlaceholder: "e.g. omar@robo.org or ahmed.hassan",
     passwordLabel: "Password",
     passwordPlaceholder: "Enter your password",
     confirmPasswordLabel: "Confirm Password",
@@ -122,6 +122,8 @@ const authCopyEn: AuthCopy = {
     INVALID_CREDENTIALS: "Invalid username or password. Please check your credentials.",
     ACCOUNT_INACTIVE:
       "Your account is not active yet. Please complete account activation or contact a ROBO administrator.",
+    ACCOUNT_FROZEN:
+      "This account is frozen because its ROBO membership is inactive. Please contact a ROBO administrator.",
     ACCOUNT_SUSPENDED:
       "This account has been suspended. Please contact a ROBO administrator for assistance.",
     ACCOUNT_DISABLED: "This account has been disabled and cannot sign in.",
@@ -232,8 +234,8 @@ const authCopyAr: AuthCopy = {
     backToHome: "العودة إلى موقع روبو",
     showPassword: "إظهار كلمة المرور",
     hidePassword: "إخفاء كلمة المرور",
-    usernameLabel: "اسم المستخدم",
-    usernamePlaceholder: "مثال: ahmed.hassan",
+    usernameLabel: "البريد الإلكتروني أو اسم المستخدم",
+    usernamePlaceholder: "مثال: omar@robo.org أو ahmed.hassan",
     passwordLabel: "كلمة المرور",
     passwordPlaceholder: "أدخل كلمة المرور",
     confirmPasswordLabel: "تأكيد كلمة المرور",
@@ -247,6 +249,8 @@ const authCopyAr: AuthCopy = {
   errors: {
     INVALID_CREDENTIALS: "اسم المستخدم أو كلمة المرور غير صحيحة. يرجى التحقق من البيانات.",
     ACCOUNT_INACTIVE: "حسابك غير مفعّل بعد. يرجى إكمال تفعيل الحساب أو التواصل مع أحد مسؤولي روبو.",
+    ACCOUNT_FROZEN:
+      "تم تجميد هذا الحساب لأن حالة العضوية في روبو غير نشطة. يرجى التواصل مع أحد مسؤولي روبو.",
     ACCOUNT_SUSPENDED: "تم تعليق هذا الحساب. يرجى التواصل مع أحد مسؤولي روبو للمساعدة.",
     ACCOUNT_DISABLED: "تم تعطيل هذا الحساب ولا يمكن تسجيل الدخول به.",
     RATE_LIMITED: "محاولات كثيرة جداً. يرجى الانتظار بضع دقائق قبل المحاولة مجدداً.",

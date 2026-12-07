@@ -18,7 +18,7 @@ import { formatDate, isSupportedLocale } from "@/i18n";
 import { getCurrentAuthContext } from "@/modules/auth-server";
 import { listCommitteesWithStats, listMembers } from "@/modules/members-server";
 import { hasPermission, PERMISSIONS } from "@/modules/rbac";
-import { CreateMemberForm } from "./_components/create-member-form";
+import { CreateMemberDialog } from "./_components/create-member-form";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +44,8 @@ export default async function AdminMembersPage({ params, searchParams }: AdminMe
   const authCtx = await getCurrentAuthContext();
   if (!authCtx) redirect(`/${locale}/login?next=/${locale}/admin/members`);
 
-  const canViewAll = hasPermission(authCtx, PERMISSIONS.MEMBERS_PROFILE_VIEW_ALL);
-  const canViewCommittee = hasPermission(authCtx, PERMISSIONS.MEMBERS_PROFILE_VIEW_COMMITTEE);
+  const canViewAll = hasPermission(authCtx, PERMISSIONS.MEMBERS_DIRECTORY_VIEW);
+  const canViewCommittee = canViewAll;
   if (!canViewAll && !canViewCommittee) {
     return (
       <div className="mx-auto max-w-4xl">
@@ -79,7 +79,7 @@ export default async function AdminMembersPage({ params, searchParams }: AdminMe
     listCommitteesWithStats(authCtx),
   ]);
 
-  const canCreate = hasPermission(authCtx, PERMISSIONS.MEMBERS_RECORD_CREATE);
+  const canCreate = hasPermission(authCtx, PERMISSIONS.MEMBERS_CREATE);
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -90,6 +90,7 @@ export default async function AdminMembersPage({ params, searchParams }: AdminMe
             ? "سجلات الأعضاء الخاصة، وتعيينات اللجان، ودورة العضوية (نشط، غير نشط، خريج)."
             : "Private member records, active committee memberships, and membership lifecycle (Active, Inactive, Alumni)."
         }
+        actions={canCreate ? <CreateMemberDialog locale={locale} committees={committees} /> : null}
       />
 
       {/* Summary Counts */}
@@ -125,8 +126,6 @@ export default async function AdminMembersPage({ params, searchParams }: AdminMe
           </CardContent>
         </Card>
       </Grid>
-
-      {canCreate ? <CreateMemberForm locale={locale} committees={committees} /> : null}
 
       {/* Search & Filters */}
       <Card>
@@ -185,8 +184,8 @@ export default async function AdminMembersPage({ params, searchParams }: AdminMe
           title={isAr ? "لا توجد سجلات أعضاء مطابقة" : "No member records found"}
           description={
             isAr
-              ? "أضف أول عضو أو عدّل معايير التصفية."
-              : "Add a member record above or adjust your search filters."
+              ? "أضف أول عضو باستخدام زر إضافة عضو أو عدّل معايير التصفية."
+              : "Add a member record using Add Member or adjust your search filters."
           }
         />
       ) : (

@@ -1,8 +1,18 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { cache } from "react";
+import { SystemRole } from "@/generated/prisma/client";
 import { AuthenticationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
-import { type AuthPrincipal } from "@/modules/rbac";
+import {
+  resolveEffectivePermissions,
+  type AuthPrincipal,
+  type FunctionalRoleValue,
+  type MembershipStatusValue,
+  type OverrideEffectValue,
+  type PermissionScopeValue,
+  type SystemRoleValue,
+} from "@/modules/rbac";
 import { generateOpaqueToken, hashOpaqueToken } from "../crypto/password";
 
 export const SESSION_POLICY = {
@@ -175,10 +185,119 @@ export async function revokeSessionById(sessionId: string, userId: string): Prom
 }
 
 /**
- * Authoritative server-side session lookup & RBAC hydration.
+ * Hydrates a complete AuthPrincipal from PostgreSQL for any userId using the
+ * centralized 3-layer RBAC engine (SystemRole + FunctionalRole + UserPermissionOverrides + MembershipStatus).
+ */
+export async function buildAuthPrincipalForUser(userId: string): Promise<AuthPrincipal | null> {
+  const prisma = getPrismaClient();
+  const [user, studentBaseGrants] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        memberProfile: {
+          include: {
+            committeeMemberships: {
+              where: { endedAt: null },
+              include: { committee: { select: { id: true, code: true } } },
+              take: 1,
+            },
+            functionalRoleAssignments: {
+              where: { endedAt: null },
+              include: {
+                functionalRole: {
+                  include: {
+                    permissions: {
+                      include: {
+                        permission: { select: { key: true, isActive: true } },
+                      },
+                    },
+                  },
+                },
+              },
+              take: 1,
+            },
+          },
+        },
+        permissionOverrides: {
+          where: { revokedAt: null },
+          include: {
+            permission: { select: { key: true, isActive: true } },
+          },
+        },
+      },
+    }),
+    prisma.systemRolePermission.findMany({
+      where: { systemRole: SystemRole.STUDENT, permission: { isActive: true } },
+      include: { permission: { select: { key: true } } },
+    }),
+  ]);
+
+  if (
+    !user ||
+    user.status !== "ACTIVE" ||
+    (user.systemRole !== SystemRole.SUPER_ADMIN && user.memberProfile?.status === "INACTIVE")
+  ) {
+    return null;
+  }
+
+  const member = user.memberProfile;
+  const activeMembership = member?.committeeMemberships[0] ?? null;
+  const activeFunctionalAssignment = member?.functionalRoleAssignments[0] ?? null;
+
+  const systemRole = user.systemRole as SystemRoleValue;
+  const functionalRole = (activeFunctionalAssignment?.roleKey ??
+    null) as FunctionalRoleValue | null;
+  const membershipStatus = (member?.status ?? null) as MembershipStatusValue | null;
+  const activeCommitteeId = activeMembership?.committeeId ?? null;
+
+  const resolved = resolveEffectivePermissions({
+    accountStatus: user.status,
+    systemRole,
+    functionalRole,
+    membershipStatus,
+    activeCommitteeId,
+    systemRoleGrants: studentBaseGrants.map((g) => ({
+      permissionKey: g.permission.key,
+      scope: g.scope as PermissionScopeValue,
+    })),
+    functionalRoleGrants: (activeFunctionalAssignment?.functionalRole.permissions ?? [])
+      .filter((fp) => fp.permission.isActive)
+      .map((fp) => ({
+        permissionKey: fp.permission.key,
+        scope: fp.scope as PermissionScopeValue,
+      })),
+    userOverrides: user.permissionOverrides
+      .filter((ov) => ov.permission.isActive)
+      .map((ov) => ({
+        permissionKey: ov.permission.key,
+        effect: ov.effect as OverrideEffectValue,
+        scope: ov.scope as PermissionScopeValue,
+        committeeId: ov.committeeId,
+        revokedAt: ov.revokedAt,
+      })),
+  });
+
+  return {
+    userId: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    accountStatus: user.status,
+    systemRole,
+    functionalRole,
+    membershipStatus,
+    memberId: member?.id ?? null,
+    activeCommitteeId,
+    activeCommitteeCode: activeMembership?.committee.code ?? null,
+    effectiveGrants: resolved.effectiveGrants,
+    permissions: resolved.permissions,
+  };
+}
+
+/**
+ * Authoritative server-side session lookup & RBAC hydration (deduplicated per request via React cache).
  * Validates session existence, non-revocation, expiration, and ACTIVE user status.
  */
-export async function getCurrentAuthContext(): Promise<AuthSessionContext | null> {
+export const getCurrentAuthContext = cache(async (): Promise<AuthSessionContext | null> => {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken || rawToken.length < 20) {
@@ -190,26 +309,12 @@ export async function getCurrentAuthContext(): Promise<AuthSessionContext | null
 
   const session = await getPrismaClient().session.findUnique({
     where: { tokenHash },
-    include: {
-      user: {
-        include: {
-          userRoles: {
-            include: {
-              role: {
-                include: {
-                  rolePermissions: {
-                    include: {
-                      permission: {
-                        select: { key: true },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+    select: {
+      id: true,
+      userId: true,
+      rememberMe: true,
+      expiresAt: true,
+      revokedAt: true,
     },
   });
 
@@ -217,29 +322,18 @@ export async function getCurrentAuthContext(): Promise<AuthSessionContext | null
     return null;
   }
 
-  if (session.user.status !== "ACTIVE") {
+  const principal = await buildAuthPrincipalForUser(session.userId);
+  if (!principal) {
     return null;
-  }
-
-  const roles = session.user.userRoles.map((ur) => ur.role.key);
-  const permissionSet = new Set<string>();
-  for (const ur of session.user.userRoles) {
-    for (const rp of ur.role.rolePermissions) {
-      permissionSet.add(rp.permission.key);
-    }
   }
 
   return {
     sessionId: session.id,
     rememberMe: session.rememberMe,
     expiresAt: session.expiresAt,
-    userId: session.user.id,
-    username: session.user.username,
-    displayName: session.user.displayName,
-    roles,
-    permissions: Array.from(permissionSet),
+    ...principal,
   };
-}
+});
 
 export async function requireAuth(): Promise<AuthSessionContext> {
   const ctx = await getCurrentAuthContext();

@@ -44,7 +44,8 @@ export interface AdminOverviewData {
 
 /**
  * Loads real, database-backed Admin Overview metrics and system status.
- * Never fabricates statistics or exposes credentials/secrets.
+ * Optimized to collapse repeated counts via `groupBy`, use `_count` instead of
+ * hydrating committee membership rows, and project only needed AuditLog columns.
  */
 export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminOverviewData> {
   assertPermission(actor, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
@@ -54,53 +55,86 @@ export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminO
 
   const [
     dbHealth,
-    totalUsers,
-    activeUsers,
+    usersByStatus,
+    membersByStatus,
     activeSessions,
     totalRoles,
     totalPermissions,
     contactSubmissions,
     auditLogEntries,
-    activeMembers,
-    inactiveMembers,
-    alumniMembers,
     activeLeadershipCount,
     committees,
     recentLogs,
   ] = await Promise.all([
     checkDatabaseConnection(),
-    prisma.user.count(),
-    prisma.user.count({ where: { status: "ACTIVE" } }),
+    prisma.user.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
+    prisma.member.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    }),
     prisma.session.count({ where: { revokedAt: null, expiresAt: { gt: now } } }),
-    prisma.role.count(),
-    prisma.permission.count(),
+    prisma.functionalRole.count(),
+    prisma.permission.count({ where: { isActive: true } }),
     prisma.contactSubmission.count(),
     prisma.auditLog.count(),
-    prisma.member.count({ where: { status: "ACTIVE" } }),
-    prisma.member.count({ where: { status: "INACTIVE" } }),
-    prisma.member.count({ where: { status: "ALUMNI" } }),
-    prisma.leadershipAssignment.count({
-      where: { endedAt: null, member: { status: "ACTIVE" } },
+    prisma.functionalRoleAssignment.count({
+      where: {
+        endedAt: null,
+        member: { status: "ACTIVE" },
+        roleKey: { in: ["BOARD_HEAD", "BOARD_VICE_HEAD", "COMMITTEE_HEAD", "COMMITTEE_VICE_HEAD"] },
+      },
     }),
     prisma.committee.findMany({
       orderBy: { code: "asc" },
-      include: {
-        memberships: {
-          where: { endedAt: null, member: { status: "ACTIVE" } },
-          select: { id: true },
+      select: {
+        slug: true,
+        code: true,
+        nameEn: true,
+        nameAr: true,
+        _count: {
+          select: {
+            memberships: {
+              where: { endedAt: null, member: { status: "ACTIVE" } },
+            },
+          },
         },
       },
     }),
     prisma.auditLog.findMany({
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 8,
-      include: {
+      select: {
+        id: true,
+        action: true,
+        result: true,
+        targetType: true,
+        targetId: true,
+        createdAt: true,
         actor: {
           select: { username: true },
         },
       },
     }),
   ]);
+
+  let totalUsers = 0;
+  let activeUsers = 0;
+  for (const row of usersByStatus) {
+    totalUsers += row._count._all;
+    if (row.status === "ACTIVE") activeUsers = row._count._all;
+  }
+
+  let activeMembers = 0;
+  let inactiveMembers = 0;
+  let alumniMembers = 0;
+  for (const row of membersByStatus) {
+    if (row.status === "ACTIVE") activeMembers = row._count._all;
+    else if (row.status === "INACTIVE") inactiveMembers = row._count._all;
+    else if (row.status === "ALUMNI") alumniMembers = row._count._all;
+  }
 
   return {
     systemStatus: {
@@ -128,7 +162,7 @@ export async function getAdminOverviewData(actor: AuthPrincipal): Promise<AdminO
         code: c.code,
         nameEn: c.nameEn,
         nameAr: c.nameAr,
-        activeCount: c.memberships.length,
+        activeCount: c._count.memberships,
       })),
     },
     recentAuditEvents: recentLogs.map((log) => ({

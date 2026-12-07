@@ -39,6 +39,8 @@ export {
   DialogOverlay,
   DialogTitle,
   DialogTrigger,
+  type DialogContentProps,
+  type DialogSize,
 } from "./dialog";
 export {
   Drawer,
