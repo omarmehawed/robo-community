@@ -906,3 +906,346 @@ model AttendanceCorrectionLog {
   @@index([attendanceId, createdAt])
   @@map("attendance_correction_logs")
 }
+
+// ============================================================================
+// SHARED DURABLE FILE STORAGE (CLOUDFLARE R2 METADATA — PHASE 11+)
+// ============================================================================
+
+enum StorageVisibility {
+  PRIVATE
+  PUBLIC
+
+  @@map("storage_visibility")
+}
+
+enum StorageModule {
+  COMPETITION_SUBMISSION
+  COMPETITION_RESULT_EVIDENCE
+  COMPETITION_STAGE_FILE
+  COMPETITION_COVER
+  CMS_MEDIA
+
+  @@map("storage_module")
+}
+
+model StoredFile {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  storageKey   String            @unique @map("storage_key") @db.VarChar(300)
+  originalName String            @map("original_name") @db.VarChar(255)
+  mimeType     String            @map("mime_type") @db.VarChar(120)
+  sizeBytes    Int               @map("size_bytes")
+  sha256       String            @db.VarChar(64)
+  visibility   StorageVisibility @default(PRIVATE)
+  module       StorageModule
+  uploadedById String?           @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([module, visibility])
+  @@index([uploadedById])
+  @@map("stored_files")
+}
+
+// ============================================================================
+// PHASE 11 — COMPETITIONS MANAGEMENT
+// ============================================================================
+
+enum CompetitionStatus {
+  DRAFT
+  SCHEDULED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  SELECTION_IN_PROGRESS
+  ONGOING
+  COMPLETED
+  CANCELLED
+
+  @@map("competition_status")
+}
+
+enum CompetitionHostType {
+  ROBO_ORGANIZED
+  EXTERNAL_PARTICIPATION
+  PARTNER_HOSTED
+
+  @@map("competition_host_type")
+}
+
+enum ParticipationMode {
+  INDIVIDUAL
+  TEAM
+  BOTH
+
+  @@map("participation_mode")
+}
+
+enum ParticipantEligibilityPolicy {
+  ACTIVE_MEMBERS_ONLY
+  ACTIVE_WITH_APPROVED_EXCEPTIONS
+  OPEN_INTERNAL_SELECTION
+
+  @@map("participant_eligibility_policy")
+}
+
+enum CompetitionParticipationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  COMPLETED
+
+  @@map("competition_participation_status")
+}
+
+enum CompetitionStageStatus {
+  UPCOMING
+  OPEN
+  IN_REVIEW
+  COMPLETED
+  CANCELLED
+
+  @@map("competition_stage_status")
+}
+
+enum CompetitionSubmissionType {
+  DOCUMENT
+  PRESENTATION
+  VIDEO_LINK
+  TECHNICAL_REPORT
+  PROTOTYPE
+  EXTERNAL_REFERENCE
+
+  @@map("competition_submission_type")
+}
+
+enum CompetitionOutcomeType {
+  PLACEMENT
+  AWARD
+  QUALIFICATION
+  PARTICIPATION_VERIFIED
+
+  @@map("competition_outcome_type")
+}
+
+model Competition {
+  id                   String                       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                 String                       @unique @db.VarChar(120)
+  titleEn              String                       @map("title_en") @db.VarChar(180)
+  titleAr              String                       @map("title_ar") @db.VarChar(180)
+  shortDescriptionEn   String                       @map("short_description_en") @db.Text
+  shortDescriptionAr   String                       @map("short_description_ar") @db.Text
+  descriptionEn        String                       @map("description_en") @db.Text
+  descriptionAr        String                       @map("description_ar") @db.Text
+  category             String                       @db.VarChar(64)
+  hostType             CompetitionHostType          @default(ROBO_ORGANIZED) @map("host_type")
+  organizerNameEn      String?                      @map("organizer_name_en") @db.VarChar(160)
+  organizerNameAr      String?                      @map("organizer_name_ar") @db.VarChar(160)
+  coverImageUrl        String?                      @map("cover_image_url") @db.Text
+  coverImageFileId     String?                      @map("cover_image_file_id") @db.Uuid
+  startsAt             DateTime                     @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime?                    @map("ends_at") @db.Timestamptz(3)
+  registrationOpensAt  DateTime?                    @map("registration_opens_at") @db.Timestamptz(3)
+  registrationClosesAt DateTime?                    @map("registration_closes_at") @db.Timestamptz(3)
+  locationEn           String                       @map("location_en") @db.VarChar(180)
+  locationAr           String                       @map("location_ar") @db.VarChar(180)
+  format               EventFormat                  @default(PHYSICAL)
+  participationMode    ParticipationMode            @default(BOTH) @map("participation_mode")
+  eligibilityPolicy    ParticipantEligibilityPolicy @default(ACTIVE_MEMBERS_ONLY) @map("eligibility_policy")
+  minTeamSize          Int?                         @map("min_team_size")
+  maxTeamSize          Int?                         @map("max_team_size")
+  eligibilityEn        String?                      @map("eligibility_en") @db.Text
+  eligibilityAr        String?                      @map("eligibility_ar") @db.Text
+  instructionsEn       String?                      @map("instructions_en") @db.Text
+  instructionsAr       String?                      @map("instructions_ar") @db.Text
+  rulesEn              String?                      @map("rules_en") @db.Text
+  rulesAr              String?                      @map("rules_ar") @db.Text
+  externalLinks        Json?                        @map("external_links")
+  committeeId          String?                      @map("committee_id") @db.Uuid
+  isPublic             Boolean                      @default(false) @map("is_public")
+  status               CompetitionStatus            @default(DRAFT)
+  internalNotes        String?                      @map("internal_notes") @db.Text
+  createdById          String?                      @map("created_by_id") @db.Uuid
+  createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  stages         CompetitionStage[]
+  teams          CompetitionTeam[]
+  participations CompetitionParticipation[]
+  submissions    CompetitionSubmission[]
+  results        CompetitionResult[]
+  pointLinks     CompetitionPointLink[]
+
+  @@index([isPublic, status, startsAt])
+  @@index([category, status])
+  @@index([committeeId])
+  @@map("competitions")
+}
+
+model CompetitionStage {
+  id                       String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId            String                 @map("competition_id") @db.Uuid
+  sortOrder                Int                    @default(1) @map("sort_order")
+  titleEn                  String                 @map("title_en") @db.VarChar(160)
+  titleAr                  String                 @map("title_ar") @db.VarChar(160)
+  descriptionEn            String?                @map("description_en") @db.Text
+  descriptionAr            String?                @map("description_ar") @db.Text
+  instructionsEn           String?                @map("instructions_en") @db.Text
+  instructionsAr           String?                @map("instructions_ar") @db.Text
+  submissionRequirementsEn String?                @map("submission_requirements_en") @db.Text
+  submissionRequirementsAr String?                @map("submission_requirements_ar") @db.Text
+  startsAt                 DateTime?              @map("starts_at") @db.Timestamptz(3)
+  endsAt                   DateTime?              @map("ends_at") @db.Timestamptz(3)
+  status                   CompetitionStageStatus @default(UPCOMING)
+  isPublic                 Boolean                @default(true) @map("is_public")
+  resultsSummaryEn         String?                @map("results_summary_en") @db.Text
+  resultsSummaryAr         String?                @map("results_summary_ar") @db.Text
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  competition Competition             @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  submissions CompetitionSubmission[]
+  results     CompetitionResult[]
+
+  @@index([competitionId, sortOrder])
+  @@map("competition_stages")
+}
+
+model CompetitionTeam {
+  id                  String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId       String                         @map("competition_id") @db.Uuid
+  name                String                         @db.VarChar(120)
+  description         String?                        @db.Text
+  coordinatorMemberId String?                        @map("coordinator_member_id") @db.Uuid
+  status              CompetitionParticipationStatus @default(SUBMITTED)
+  createdById         String?                        @map("created_by_id") @db.Uuid
+  createdAt           DateTime                       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime                       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  competition    Competition                @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  members        CompetitionTeamMember[]
+  participations CompetitionParticipation[]
+
+  @@unique([competitionId, name])
+  @@index([competitionId])
+  @@map("competition_teams")
+}
+
+model CompetitionTeamMember {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  teamId        String    @map("team_id") @db.Uuid
+  competitionId String    @map("competition_id") @db.Uuid
+  memberId      String    @map("member_id") @db.Uuid
+  roleNote      String?   @map("role_note") @db.VarChar(80)
+  joinedAt      DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
+  leftAt        DateTime? @map("left_at") @db.Timestamptz(3)
+
+  team CompetitionTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, leftAt])
+  @@index([competitionId, memberId, leftAt])
+  @@map("competition_team_members")
+}
+
+model CompetitionParticipation {
+  id                    String                         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId         String                         @map("competition_id") @db.Uuid
+  memberId              String?                        @map("member_id") @db.Uuid
+  teamId                String?                        @map("team_id") @db.Uuid
+  registrationNotes     String?                        @map("registration_notes") @db.Text
+  submittedAt           DateTime                       @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  participationStatus   CompetitionParticipationStatus @default(SUBMITTED) @map("participation_status")
+  eligibilityVerified   Boolean                        @default(false) @map("eligibility_verified")
+  exceptionApprovedById String?                        @map("exception_approved_by_id") @db.Uuid
+  exceptionReason       String?                        @map("exception_reason") @db.Text
+  approvalStatus        ApprovalStatus                 @default(PENDING) @map("approval_status")
+  reviewedById          String?                        @map("reviewed_by_id") @db.Uuid
+  reviewedAt            DateTime?                      @map("reviewed_at") @db.Timestamptz(3)
+  createdAt             DateTime                       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  competition Competition             @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  team        CompetitionTeam?        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  submissions CompetitionSubmission[]
+  results     CompetitionResult[]
+
+  @@index([competitionId, participationStatus])
+  @@index([memberId])
+  @@index([teamId])
+  @@map("competition_participations")
+}
+
+model CompetitionSubmission {
+  id              String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId   String                    @map("competition_id") @db.Uuid
+  participationId String                    @map("participation_id") @db.Uuid
+  stageId         String?                   @map("stage_id") @db.Uuid
+  submittedById   String?                   @map("submitted_by_id") @db.Uuid
+  title           String                    @db.VarChar(180)
+  submissionType  CompetitionSubmissionType @default(DOCUMENT) @map("submission_type")
+  description     String                    @db.Text
+  externalUrl     String?                   @map("external_url") @db.Text
+  fileId          String?                   @map("file_id") @db.Uuid
+  reviewStatus    SubmissionReviewStatus    @default(PENDING) @map("review_status")
+  reviewerUserId  String?                   @map("reviewer_user_id") @db.Uuid
+  feedback        String?                   @db.Text
+  reviewedAt      DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  competition   Competition              @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  participation CompetitionParticipation @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  stage         CompetitionStage?        @relation(fields: [stageId], references: [id], onDelete: SetNull)
+
+  @@index([competitionId, reviewStatus])
+  @@index([participationId, createdAt])
+  @@index([fileId])
+  @@map("competition_submissions")
+}
+
+model CompetitionResult {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId   String                 @map("competition_id") @db.Uuid
+  stageId         String?                @map("stage_id") @db.Uuid
+  participationId String?                @map("participation_id") @db.Uuid
+  outcomeType     CompetitionOutcomeType @default(AWARD) @map("outcome_type")
+  placementRank   Int?                   @map("placement_rank")
+  resultTitleEn   String                 @map("result_title_en") @db.VarChar(180)
+  resultTitleAr   String                 @map("result_title_ar") @db.VarChar(180)
+  awardNameEn     String?                @map("award_name_en") @db.VarChar(160)
+  awardNameAr     String?                @map("award_name_ar") @db.VarChar(160)
+  descriptionEn   String?                @map("description_en") @db.Text
+  descriptionAr   String?                @map("description_ar") @db.Text
+  evidenceUrl     String?                @map("evidence_url") @db.Text
+  evidenceFileId  String?                @map("evidence_file_id") @db.Uuid
+  achievedAt      DateTime               @default(now()) @map("achieved_at") @db.Timestamptz(3)
+  approvalStatus  ApprovalStatus         @default(PENDING) @map("approval_status")
+  isPublic        Boolean                @default(false) @map("is_public")
+  approvedById    String?                @map("approved_by_id") @db.Uuid
+  approvedAt      DateTime?              @map("approved_at") @db.Timestamptz(3)
+  achievementId   String?                @unique @map("achievement_id") @db.Uuid
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  competition   Competition               @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  stage         CompetitionStage?         @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  participation CompetitionParticipation? @relation(fields: [participationId], references: [id], onDelete: SetNull)
+
+  @@index([competitionId, approvalStatus, isPublic])
+  @@index([evidenceFileId])
+  @@map("competition_results")
+}
+
+model CompetitionPointLink {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  competitionId      String   @map("competition_id") @db.Uuid
+  memberId           String   @map("member_id") @db.Uuid
+  activityKey        String   @map("activity_key") @db.VarChar(120)
+  pointTransactionId String   @unique @map("point_transaction_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, memberId, activityKey])
+  @@index([competitionId])
+  @@map("competition_point_links")
+}

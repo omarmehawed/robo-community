@@ -8,15 +8,65 @@ import { Button, Card, CardContent } from "@/components/ui";
 import { getPublicCopy, getPublishedCompetitionBySlug } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicPublishedCompetitionBySlugFromDb } from "@/modules/competitions-server";
+
+export const dynamic = "force-dynamic";
 
 interface CompetitionDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;
 }
 
+async function resolvePublicCompetition(slug: string) {
+  const dbComp = await getPublicPublishedCompetitionBySlugFromDb(slug);
+  if (dbComp) {
+    const mappedStatus: "upcoming" | "open" | "ongoing" | "completed" =
+      dbComp.status === "REGISTRATION_OPEN"
+        ? "open"
+        : dbComp.status === "ONGOING" || dbComp.status === "SELECTION_IN_PROGRESS"
+          ? "ongoing"
+          : dbComp.status === "COMPLETED"
+            ? "completed"
+            : "upcoming";
+    const firstResult = dbComp.results[0];
+    return {
+      slug: dbComp.slug,
+      name: { en: dbComp.titleEn, ar: dbComp.titleAr },
+      summary: { en: dbComp.shortDescriptionEn, ar: dbComp.shortDescriptionAr },
+      description: { en: dbComp.descriptionEn, ar: dbComp.descriptionAr },
+      category: { en: dbComp.category, ar: dbComp.category },
+      season: String(new Date(dbComp.startsAt).getFullYear()),
+      status: mappedStatus,
+      verifiedResult: firstResult
+        ? {
+            en: [firstResult.resultTitleEn, firstResult.awardNameEn].filter(Boolean).join(" — "),
+            ar: [firstResult.resultTitleAr, firstResult.awardNameAr].filter(Boolean).join(" — "),
+          }
+        : undefined,
+      publicStages: dbComp.stages,
+      publicRules: { en: dbComp.rulesEn, ar: dbComp.rulesAr },
+      publicEligibility: { en: dbComp.eligibilityEn, ar: dbComp.eligibilityAr },
+    };
+  }
+  const staticComp = getPublishedCompetitionBySlug(slug);
+  if (!staticComp) return null;
+  return {
+    ...staticComp,
+    publicStages: [] as Array<{
+      id: string;
+      sortOrder: number;
+      titleEn: string;
+      titleAr: string;
+      status: string;
+    }>,
+    publicRules: { en: null as string | null, ar: null as string | null },
+    publicEligibility: { en: null as string | null, ar: null as string | null },
+  };
+}
+
 export async function generateMetadata({ params }: CompetitionDetailPageProps): Promise<Metadata> {
   const { locale, slug } = await params;
   if (!isSupportedLocale(locale)) return {};
-  const comp = getPublishedCompetitionBySlug(slug);
+  const comp = await resolvePublicCompetition(slug);
   if (!comp) return {};
 
   return buildPublicMetadata({
@@ -33,7 +83,7 @@ export default async function CompetitionDetailPage({ params }: CompetitionDetai
     notFound();
   }
 
-  const comp = getPublishedCompetitionBySlug(slug);
+  const comp = await resolvePublicCompetition(slug);
   if (!comp) {
     notFound();
   }

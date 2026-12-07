@@ -16,10 +16,12 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
       "/en/admin/points",
       "/en/admin/tasks",
       "/en/admin/events",
-      "/en/admin/modules/competitions",
+      "/en/admin/competitions",
+      "/en/admin/modules/announcements",
       "/en/workspace",
       "/en/workspace/points",
       "/en/workspace/tasks",
+      "/en/workspace/competitions",
       "/en/account/security",
       "/ar/admin",
       "/ar/admin/members",
@@ -38,6 +40,12 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
     expect(res.headers()["cache-control"]).toContain("no-store");
     const body = await res.json();
     expect(body.authenticated).toBe(false);
+
+    const invalidFileRes = await request.get("/api/files/not-a-uuid");
+    expect(invalidFileRes.status()).toBe(400);
+    const missingFileRes = await request.get("/api/files/00000000-0000-0000-0000-000000000000");
+    expect([404, 503]).toContain(missingFileRes.status());
+    expect(missingFileRes.headers()["cache-control"]).toContain("no-store");
   });
 
   test("public header Login button navigates to standalone Login page without public header/footer", async ({

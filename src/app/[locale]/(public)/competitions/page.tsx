@@ -21,6 +21,9 @@ import {
 } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicPublishedCompetitionsFromDb } from "@/modules/competitions-server";
+
+export const dynamic = "force-dynamic";
 
 interface CompetitionsPageProps {
   params: Promise<{ locale: string }>;
@@ -54,8 +57,28 @@ export default async function CompetitionsPage({ params, searchParams }: Competi
   const { filter: rawFilter } = await searchParams;
   const activeFilter = normalizeFilter(rawFilter);
   const copy = getPublicCopy(locale);
-  const allPublished = getPublishedCompetitions("all");
-  const competitions = getPublishedCompetitions(activeFilter);
+  const dbComps = await getPublicPublishedCompetitionsFromDb();
+  const staticComps = getPublishedCompetitions("all");
+  const mapDbStatus = (status: string): "upcoming" | "open" | "ongoing" | "completed" => {
+    if (status === "REGISTRATION_OPEN") return "open";
+    if (status === "ONGOING" || status === "SELECTION_IN_PROGRESS") return "ongoing";
+    if (status === "COMPLETED") return "completed";
+    return "upcoming";
+  };
+  const normalizedDb = dbComps.map((c) => ({
+    slug: c.slug,
+    name: { en: c.titleEn, ar: c.titleAr },
+    summary: { en: c.shortDescriptionEn, ar: c.shortDescriptionAr },
+    category: { en: c.category, ar: c.category },
+    season: String(new Date(c.startsAt).getFullYear()),
+    status: mapDbStatus(c.status),
+  }));
+  const allPublished = [...normalizedDb, ...staticComps];
+  const competitions = allPublished.filter((c) => {
+    if (activeFilter === "all") return true;
+    if (activeFilter === "upcoming") return c.status === "upcoming" || c.status === "open";
+    return c.status === activeFilter;
+  });
 
   const filterOptions: { id: CompetitionStatusFilter; label: string }[] = [
     { id: "all", label: copy.competitions.filterAll },

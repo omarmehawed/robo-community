@@ -26,6 +26,14 @@ export const serverEnvSchema = z.object({
   DIRECT_URL: postgresUrlSchema.optional(),
   TEST_DATABASE_URL: postgresUrlSchema.optional(),
   LOG_LEVEL: z.enum(logLevelValues).optional(),
+  // Phase 11 — Cloudflare R2 Durable Object Storage (optional when not yet provisioned)
+  R2_ACCOUNT_ID: z.string().min(1).optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_BUCKET_NAME: z.string().min(1).optional(),
+  R2_ENDPOINT: z.url("Must be a valid URL").optional(),
+  R2_PUBLIC_BASE_URL: z.url("Must be a valid URL").optional(),
+  R2_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>;

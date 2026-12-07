@@ -11,17 +11,6 @@ export interface PlannedAdminModule {
 
 export const PLANNED_ADMIN_MODULES: readonly PlannedAdminModule[] = [
   {
-    slug: "competitions",
-    phaseLabelEn: "Phase 11",
-    phaseLabelAr: "المرحلة 11",
-    status: "planned",
-    titleEn: "Competitions",
-    titleAr: "المسابقات",
-    descriptionEn:
-      "Robotics competition seasons, participating teams, and verified community results.",
-    descriptionAr: "إدارة مواسم مسابقات الروبوتات والفرق المشاركة وتوثيق النتائج المعتمدة.",
-  },
-  {
     slug: "announcements",
     phaseLabelEn: "Phase 12",
     phaseLabelAr: "المرحلة 12",

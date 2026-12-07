@@ -1,4 +1,4 @@
-import { Award, CheckSquare, LogOut, ShieldCheck } from "lucide-react";
+import { Award, CheckSquare, LogOut, ShieldCheck, Trophy } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -42,6 +42,7 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
   const canAccessAdmin = hasPermission(authCtx, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
   const canViewOwnTasks = hasPermission(authCtx, PERMISSIONS.TASKS_VIEW_OWN);
   const canViewOwnPoints = hasPermission(authCtx, PERMISSIONS.POINTS_VIEW_OWN);
+  const canViewOwnCompetitions = hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW_OWN);
   const isAr = locale === "ar";
 
   return (
@@ -75,6 +76,15 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
               >
                 <Award className="h-4 w-4" aria-hidden="true" />
                 {isAr ? "نقاطي ورتبتي" : "My Points & Rank"}
+              </Link>
+            ) : null}
+            {canViewOwnCompetitions ? (
+              <Link
+                href={`/${locale}/workspace/competitions`}
+                className="border-brand-accent/50 bg-brand-secondary/80 text-text-inverse hover:border-brand-accent hover:bg-brand-secondary inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors"
+              >
+                <Trophy className="h-4 w-4" aria-hidden="true" />
+                {isAr ? "مسابقاتي" : "My Competitions"}
               </Link>
             ) : null}
             {canAccessAdmin ? (
