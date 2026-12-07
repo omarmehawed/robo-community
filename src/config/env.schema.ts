@@ -34,6 +34,11 @@ export const serverEnvSchema = z.object({
   R2_ENDPOINT: z.url("Must be a valid URL").optional(),
   R2_PUBLIC_BASE_URL: z.url("Must be a valid URL").optional(),
   R2_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(100).optional(),
+  // Phase 12 — Encrypted Secret Storage (AES-256-GCM 32-byte key) & Serverless Cron Dispatch
+  SECRET_ENCRYPTION_KEY: z.string().min(32).optional(),
+  SECRET_ENCRYPTION_KEY_VERSION: z.string().min(1).max(16).optional(),
+  SECRET_ENCRYPTION_PREVIOUS_KEYS: z.string().optional(),
+  CRON_SECRET: z.string().min(16).optional(),
 });
 
 export type ClientEnv = z.infer<typeof clientEnvSchema>;

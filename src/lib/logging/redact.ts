@@ -15,13 +15,16 @@ const SENSITIVE_KEY_PATTERNS = [
 ];
 
 const CONNECTION_STRING_REGEX = /(postgres(?:ql)?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi;
+const TELEGRAM_TOKEN_REGEX = /(?:bot)?\d{8,12}:[A-Za-z0-9_-]{30,}/g;
 
 function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
 }
 
 function sanitizeString(value: string): string {
-  return value.replace(CONNECTION_STRING_REGEX, `$1${REDACTED}@`);
+  return value
+    .replace(CONNECTION_STRING_REGEX, `$1${REDACTED}@`)
+    .replace(TELEGRAM_TOKEN_REGEX, REDACTED);
 }
 
 export function redactSensitiveData(value: unknown, seen = new WeakSet<object>()): unknown {

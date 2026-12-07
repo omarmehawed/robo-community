@@ -17,11 +17,15 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
       "/en/admin/tasks",
       "/en/admin/events",
       "/en/admin/competitions",
-      "/en/admin/modules/announcements",
+      "/en/admin/announcements",
+      "/en/admin/telegram",
+      "/en/admin/cms",
+      "/en/admin/modules/reports-analytics",
       "/en/workspace",
       "/en/workspace/points",
       "/en/workspace/tasks",
       "/en/workspace/competitions",
+      "/en/workspace/notifications",
       "/en/account/security",
       "/ar/admin",
       "/ar/admin/members",
@@ -46,6 +50,12 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
     const missingFileRes = await request.get("/api/files/00000000-0000-0000-0000-000000000000");
     expect([404, 503]).toContain(missingFileRes.status());
     expect(missingFileRes.headers()["cache-control"]).toContain("no-store");
+
+    // Phase 12 security: webhook rejects missing secret (401); internal dispatch rejects unauthenticated (401/503)
+    const whRes = await request.post("/api/webhooks/telegram", { data: { update_id: 1 } });
+    expect([401, 500]).toContain(whRes.status());
+    const cronRes = await request.get("/api/internal/telegram/dispatch");
+    expect([401, 503]).toContain(cronRes.status());
   });
 
   test("public header Login button navigates to standalone Login page without public header/footer", async ({

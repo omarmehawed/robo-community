@@ -8,6 +8,9 @@ import { Button, Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/
 import { getApprovedPartners, getPublicCopy } from "@/content/public";
 import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicPublishedPartnersFromDb } from "@/modules/cms-server";
+
+export const dynamic = "force-dynamic";
 
 interface PartnersPageProps {
   params: Promise<{ locale: string }>;
@@ -33,7 +36,19 @@ export default async function PartnersPage({ params }: PartnersPageProps) {
   }
 
   const copy = getPublicCopy(locale);
-  const partners = getApprovedPartners();
+  const dbPartners = await getPublicPublishedPartnersFromDb();
+  const staticPartners = getApprovedPartners();
+  const partners = [
+    ...dbPartners.map((p) => ({
+      id: p.id,
+      name: { en: p.nameEn, ar: p.nameAr },
+      ...(p.descriptionEn || p.descriptionAr
+        ? { description: { en: p.descriptionEn ?? "", ar: p.descriptionAr ?? "" } }
+        : {}),
+      ...(p.websiteUrl ? { websiteUrl: p.websiteUrl } : {}),
+    })),
+    ...staticPartners,
+  ];
 
   return (
     <div className="flex flex-col">

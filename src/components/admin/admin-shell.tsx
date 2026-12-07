@@ -79,6 +79,9 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
   const canViewTasks = user.permissions.includes(PERMISSIONS.TASKS_VIEW_ALL);
   const canViewEvents = user.permissions.includes(PERMISSIONS.EVENTS_VIEW_ALL);
   const canViewCompetitions = user.permissions.includes(PERMISSIONS.COMPETITIONS_VIEW_ALL);
+  const canViewTelegram = user.permissions.includes(PERMISSIONS.TELEGRAM_CONFIG_VIEW);
+  const canViewAnnouncements = user.permissions.includes(PERMISSIONS.ANNOUNCEMENTS_CREATE);
+  const canViewCms = user.permissions.includes(PERMISSIONS.CMS_VIEW);
   const canViewRoles = user.permissions.includes(PERMISSIONS.RBAC_ROLES_VIEW);
   const canViewAudit = user.permissions.includes(PERMISSIONS.AUDIT_LOGS_VIEW);
   const canViewSettings = user.permissions.includes(PERMISSIONS.SETTINGS_SYSTEM_VIEW);
@@ -214,12 +217,15 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           </div>
         ) : null}
 
-        {/* Operations (Live in Phases 7–11) */}
+        {/* Operations (Live in Phases 7–13) */}
         {canViewRecruitment ||
         canViewPoints ||
         canViewTasks ||
         canViewEvents ||
-        canViewCompetitions ? (
+        canViewCompetitions ||
+        canViewTelegram ||
+        canViewAnnouncements ||
+        canViewCms ? (
           <div>
             <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
               {locale === "ar" ? "العمليات والأنشطة" : "Operations"}
@@ -307,6 +313,57 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
                 >
                   <Trophy className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{locale === "ar" ? "المسابقات" : "Competitions"}</span>
+                </Link>
+              ) : null}
+
+              {canViewAnnouncements ? (
+                <Link
+                  href={`/${locale}/admin/announcements`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/announcements`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/announcements`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "الإعلانات" : "Announcements"}</span>
+                </Link>
+              ) : null}
+
+              {canViewTelegram ? (
+                <Link
+                  href={`/${locale}/admin/telegram`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/telegram`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/telegram`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "تيليجرام" : "Telegram"}</span>
+                </Link>
+              ) : null}
+
+              {canViewCms ? (
+                <Link
+                  href={`/${locale}/admin/cms`}
+                  onClick={() => onNavigate?.()}
+                  aria-current={isActive(`/${locale}/admin/cms`) ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+                    isActive(`/${locale}/admin/cms`)
+                      ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                      : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+                  )}
+                >
+                  <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "ar" ? "إدارة المحتوى (CMS)" : "CMS"}</span>
                 </Link>
               ) : null}
             </div>

@@ -1249,3 +1249,373 @@ model CompetitionPointLink {
   @@index([competitionId])
   @@map("competition_point_links")
 }
+
+// ============================================================================
+// PHASE 12 — COMMUNICATION SYSTEM & TELEGRAM INTEGRATION
+// ============================================================================
+
+enum TelegramConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  MISCONFIGURED
+  WEBHOOK_ERROR
+  UNAVAILABLE
+
+  @@map("telegram_connection_status")
+}
+
+enum TelegramChatType {
+  PRIVATE
+  GROUP
+  SUPERGROUP
+  CHANNEL
+
+  @@map("telegram_chat_type")
+}
+
+enum NotificationCategory {
+  ACCOUNT_SECURITY
+  RECRUITMENT
+  TASK_ASSIGNED
+  TASK_REVIEWED
+  POINTS_UPDATED
+  RANK_UPDATED
+  EVENT_ANNOUNCEMENT
+  EVENT_REMINDER
+  COMPETITION_UPDATE
+  COMPETITION_RESULT
+  GENERAL_ANNOUNCEMENT
+
+  @@map("notification_category")
+}
+
+enum AnnouncementAudience {
+  PUBLIC
+  ALL_MEMBERS
+  COMMITTEE
+  INTERNAL_ADMINS
+
+  @@map("announcement_audience")
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+  CANCELLED
+
+  @@map("announcement_status")
+}
+
+enum DeliveryStatus {
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+
+  @@map("delivery_status")
+}
+
+enum DeliveryErrorCategory {
+  NONE
+  RATE_LIMITED
+  NETWORK_TRANSIENT
+  UNAUTHORIZED
+  BOT_BLOCKED
+  INVALID_DESTINATION
+  BAD_REQUEST
+  UNKNOWN
+
+  @@map("delivery_error_category")
+}
+
+model TelegramBotConfig {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  singletonKey            String                   @unique @default("DEFAULT") @map("singleton_key") @db.VarChar(24)
+  encryptedBotToken       String?                  @map("encrypted_bot_token") @db.Text
+  botTokenKeyVersion      String?                  @map("bot_token_key_version") @db.VarChar(16)
+  maskedTokenHint         String?                  @map("masked_token_hint") @db.VarChar(32)
+  botTelegramId           BigInt?                  @map("bot_telegram_id")
+  botUsername             String?                  @map("bot_username") @db.VarChar(64)
+  botDisplayName          String?                  @map("bot_display_name") @db.VarChar(120)
+  apiBaseUrl              String                   @default("https://api.telegram.org") @map("api_base_url") @db.VarChar(180)
+  integrationEnabled      Boolean                  @default(false) @map("integration_enabled")
+  webhookUrl              String?                  @map("webhook_url") @db.Text
+  encryptedWebhookSecret  String?                  @map("encrypted_webhook_secret") @db.Text
+  webhookSecretKeyVersion String?                  @map("webhook_secret_key_version") @db.VarChar(16)
+  maskedWebhookHint       String?                  @map("masked_webhook_hint") @db.VarChar(32)
+  connectionStatus        TelegramConnectionStatus @default(DISCONNECTED) @map("connection_status")
+  lastHealthCheckAt       DateTime?                @map("last_health_check_at") @db.Timestamptz(3)
+  lastHealthError         String?                  @map("last_health_error") @db.Text
+  lastWebhookUpdateAt     DateTime?                @map("last_webhook_update_at") @db.Timestamptz(3)
+  updatedById             String?                  @map("updated_by_id") @db.Uuid
+  createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("telegram_bot_configs")
+}
+
+model TelegramProcessedUpdate {
+  updateId   BigInt   @id @map("update_id")
+  updateType String   @map("update_type") @db.VarChar(48)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@map("telegram_processed_updates")
+}
+
+model TelegramDestination {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  telegramChatId    BigInt           @unique @map("telegram_chat_id")
+  title             String           @db.VarChar(180)
+  chatType          TelegramChatType @map("chat_type")
+  username          String?          @db.VarChar(64)
+  isEnabled         Boolean          @default(true) @map("is_enabled")
+  isVerified        Boolean          @default(false) @map("is_verified")
+  allowedCategories Json             @default("[]") @map("allowed_categories")
+  lastInteractionAt DateTime?        @map("last_interaction_at") @db.Timestamptz(3)
+  registeredById    String?          @map("registered_by_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([isEnabled, isVerified])
+  @@map("telegram_destinations")
+}
+
+model TelegramMemberLink {
+  id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                   String    @unique @map("user_id") @db.Uuid
+  telegramUserId           BigInt    @unique @map("telegram_user_id")
+  telegramChatId           BigInt    @map("telegram_chat_id")
+  telegramUsernameSnapshot String?   @map("telegram_username_snapshot") @db.VarChar(64)
+  linkedAt                 DateTime  @default(now()) @map("linked_at") @db.Timestamptz(3)
+  unlinkedAt               DateTime? @map("unlinked_at") @db.Timestamptz(3)
+
+  @@index([userId, unlinkedAt])
+  @@map("telegram_member_links")
+}
+
+model TelegramLinkCode {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @unique @map("code_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("telegram_link_codes")
+}
+
+model MemberNotificationPreference {
+  id        String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String               @map("user_id") @db.Uuid
+  category  NotificationCategory
+  enabled   Boolean              @default(true)
+  updatedAt DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userId, category])
+  @@map("member_notification_preferences")
+}
+
+model NotificationRoutingRule {
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category           NotificationCategory @unique
+  isEnabled          Boolean              @default(true) @map("is_enabled")
+  sendToLinkedMember Boolean              @default(true) @map("send_to_linked_member")
+  destinationId      String?              @map("destination_id") @db.Uuid
+  templateId         String?              @map("template_id") @db.Uuid
+  retryEnabled       Boolean              @default(true) @map("retry_enabled")
+  updatedById        String?              @map("updated_by_id") @db.Uuid
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("notification_routing_rules")
+}
+
+model MessageTemplate {
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug             String               @unique @db.VarChar(80)
+  name             String               @db.VarChar(140)
+  category         NotificationCategory
+  bodyEn           String               @map("body_en") @db.Text
+  bodyAr           String               @map("body_ar") @db.Text
+  allowedVariables Json                 @default("[]") @map("allowed_variables")
+  isActive         Boolean              @default(true) @map("is_active")
+  version          Int                  @default(1)
+  updatedById      String?              @map("updated_by_id") @db.Uuid
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([category, isActive])
+  @@map("message_templates")
+}
+
+model Announcement {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                  String               @unique @db.VarChar(120)
+  titleEn               String               @map("title_en") @db.VarChar(180)
+  titleAr               String               @map("title_ar") @db.VarChar(180)
+  bodyEn                String               @map("body_en") @db.Text
+  bodyAr                String               @map("body_ar") @db.Text
+  audience              AnnouncementAudience @default(ALL_MEMBERS)
+  committeeId           String?              @map("committee_id") @db.Uuid
+  status                AnnouncementStatus   @default(DRAFT)
+  isPublic              Boolean              @default(false) @map("is_public")
+  scheduledFor          DateTime?            @map("scheduled_for") @db.Timestamptz(3)
+  publishedAt           DateTime?            @map("published_at") @db.Timestamptz(3)
+  publishedById         String?              @map("published_by_id") @db.Uuid
+  telegramDestinationId String?              @map("telegram_destination_id") @db.Uuid
+  telegramDispatchedAt  DateTime?            @map("telegram_dispatched_at") @db.Timestamptz(3)
+  createdById           String?              @map("created_by_id") @db.Uuid
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, isPublic, publishedAt])
+  @@map("announcements")
+}
+
+model TelegramDelivery {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idempotencyKey    String                @unique @map("idempotency_key") @db.VarChar(180)
+  category          NotificationCategory
+  recipientUserId   String?               @map("recipient_user_id") @db.Uuid
+  destinationChatId BigInt                @map("destination_chat_id")
+  templateId        String?               @map("template_id") @db.Uuid
+  announcementId    String?               @map("announcement_id") @db.Uuid
+  contentSnapshot   String                @map("content_snapshot") @db.Text
+  status            DeliveryStatus        @default(QUEUED)
+  attemptCount      Int                   @default(0) @map("attempt_count")
+  maxAttempts       Int                   @default(5) @map("max_attempts")
+  lastAttemptAt     DateTime?             @map("last_attempt_at") @db.Timestamptz(3)
+  nextRetryAt       DateTime              @default(now()) @map("next_retry_at") @db.Timestamptz(3)
+  processingLeaseAt DateTime?             @map("processing_lease_at") @db.Timestamptz(3)
+  telegramMessageId BigInt?               @map("telegram_message_id")
+  errorCategory     DeliveryErrorCategory @default(NONE) @map("error_category")
+  safeErrorMessage  String?               @map("safe_error_message") @db.Text
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt       DateTime?             @map("completed_at") @db.Timestamptz(3)
+
+  @@index([status, nextRetryAt])
+  @@index([category, status])
+  @@map("telegram_deliveries")
+}
+
+// ============================================================================
+// PHASE 13 — CMS & PUBLIC CONTENT FINALIZATION
+// ============================================================================
+
+enum CmsPublishStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+
+  @@map("cms_publish_status")
+}
+
+model CmsPage {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pageKey               String           @unique @map("page_key") @db.VarChar(64)
+  status                CmsPublishStatus @default(DRAFT)
+  publishedVersion      Int?             @map("published_version")
+  scheduledPublishAt    DateTime?        @map("scheduled_publish_at") @db.Timestamptz(3)
+  draftContentEn        Json             @default("{\"blocks\":[]}") @map("draft_content_en")
+  draftContentAr        Json             @default("{\"blocks\":[]}") @map("draft_content_ar")
+  publishedContentEn    Json?            @map("published_content_en")
+  publishedContentAr    Json?            @map("published_content_ar")
+  translationCompleteEn Boolean          @default(false) @map("translation_complete_en")
+  translationCompleteAr Boolean          @default(false) @map("translation_complete_ar")
+  seoConfig             Json             @default("{}") @map("seo_config")
+  updatedById           String?          @map("updated_by_id") @db.Uuid
+  publishedById         String?          @map("published_by_id") @db.Uuid
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status])
+  @@map("cms_pages")
+}
+
+model CmsCommitteeEditorial {
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  committeeId          String           @unique @map("committee_id") @db.Uuid
+  publicIntroEn        String?          @map("public_intro_en") @db.Text
+  publicIntroAr        String?          @map("public_intro_ar") @db.Text
+  publicDescriptionEn  String?          @map("public_description_en") @db.Text
+  publicDescriptionAr  String?          @map("public_description_ar") @db.Text
+  responsibilitiesEn   Json             @default("[]") @map("responsibilities_en")
+  responsibilitiesAr   Json             @default("[]") @map("responsibilities_ar")
+  heroImageFileId      String?          @map("hero_image_file_id") @db.Uuid
+  status               CmsPublishStatus @default(DRAFT)
+  publishedSnapshot    Json?            @map("published_snapshot")
+  updatedById          String?          @map("updated_by_id") @db.Uuid
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("cms_committee_editorials")
+}
+
+model CmsPartner {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameEn        String           @map("name_en") @db.VarChar(160)
+  nameAr        String           @map("name_ar") @db.VarChar(160)
+  descriptionEn String?          @map("description_en") @db.Text
+  descriptionAr String?          @map("description_ar") @db.Text
+  logoUrl       String?          @map("logo_url") @db.Text
+  logoFileId    String?          @map("logo_file_id") @db.Uuid
+  websiteUrl    String?          @map("website_url") @db.Text
+  category      String?          @db.VarChar(64)
+  sortOrder     Int              @default(1) @map("sort_order")
+  status        CmsPublishStatus @default(DRAFT)
+  approvedById  String?          @map("approved_by_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, sortOrder])
+  @@map("cms_partners")
+}
+
+model CmsSiteNavigation {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  singletonKey  String           @unique @default("DEFAULT") @map("singleton_key") @db.VarChar(24)
+  status        CmsPublishStatus @default(DRAFT)
+  draftData     Json             @default("{}") @map("draft_data")
+  publishedData Json?            @map("published_data")
+  updatedById   String?          @map("updated_by_id") @db.Uuid
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("cms_site_navigation")
+}
+
+model CmsMediaAsset {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fileId      String   @unique @map("file_id") @db.Uuid
+  altTextEn   String   @map("alt_text_en") @db.VarChar(240)
+  altTextAr   String   @map("alt_text_ar") @db.VarChar(240)
+  captionEn   String?  @map("caption_en") @db.Text
+  captionAr   String?  @map("caption_ar") @db.Text
+  tags        Json     @default("[]")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("cms_media_assets")
+}
+
+model CmsRevision {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  targetType       String           @map("target_type") @db.VarChar(48)
+  targetId         String           @map("target_id") @db.Uuid
+  revisionNumber   Int              @map("revision_number")
+  editorUserId     String?          @map("editor_user_id") @db.Uuid
+  previousSnapshot Json?            @map("previous_snapshot")
+  nextSnapshot     Json             @map("next_snapshot")
+  publishStatus    CmsPublishStatus @map("publish_status")
+  note             String?          @db.Text
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([targetType, targetId, revisionNumber])
+  @@index([targetType, targetId, createdAt])
+  @@map("cms_revisions")
+}

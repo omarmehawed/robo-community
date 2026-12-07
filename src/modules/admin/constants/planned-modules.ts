@@ -11,39 +11,6 @@ export interface PlannedAdminModule {
 
 export const PLANNED_ADMIN_MODULES: readonly PlannedAdminModule[] = [
   {
-    slug: "announcements",
-    phaseLabelEn: "Phase 12",
-    phaseLabelAr: "المرحلة 12",
-    status: "planned",
-    titleEn: "Announcements",
-    titleAr: "الإعلانات",
-    descriptionEn:
-      "Internal community announcements and structured broadcasts synchronized with official channels.",
-    descriptionAr: "إدارة الإعلانات المجتمعية الداخلية والتحديثات المتزامنة مع القنوات الرسمية.",
-  },
-  {
-    slug: "telegram",
-    phaseLabelEn: "Phase 12",
-    phaseLabelAr: "المرحلة 12",
-    status: "planned",
-    titleEn: "Telegram",
-    titleAr: "تيليجرام",
-    descriptionEn:
-      "Telegram Bot API integration for verified member notifications and automated alerts.",
-    descriptionAr: "تكامل بوت تيليجرام الرسمي لإشعارات الأعضاء والتنبيهات الموثّقة.",
-  },
-  {
-    slug: "cms",
-    phaseLabelEn: "Phase 13",
-    phaseLabelAr: "المرحلة 13",
-    status: "planned",
-    titleEn: "CMS",
-    titleAr: "إدارة المحتوى",
-    descriptionEn:
-      "Structured bilingual content management for public pages, partners, and announcements.",
-    descriptionAr: "إدارة المحتوى ثنائي اللغة للصفحات العامة والشركاء والإعلانات.",
-  },
-  {
     slug: "reports-analytics",
     phaseLabelEn: "Phase 14",
     phaseLabelAr: "المرحلة 14",

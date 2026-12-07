@@ -1,4 +1,4 @@
-import { Award, CheckSquare, LogOut, ShieldCheck, Trophy } from "lucide-react";
+import { Award, Bell, CheckSquare, LogOut, ShieldCheck, Trophy } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -87,6 +87,13 @@ export default async function MemberWorkspacePage({ params }: WorkspacePageProps
                 {isAr ? "مسابقاتي" : "My Competitions"}
               </Link>
             ) : null}
+            <Link
+              href={`/${locale}/workspace/notifications`}
+              className="border-brand-accent/50 bg-brand-secondary/80 text-text-inverse hover:border-brand-accent hover:bg-brand-secondary inline-flex h-10 items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors"
+            >
+              <Bell className="h-4 w-4" aria-hidden="true" />
+              {isAr ? "إشعارات تيليجرام" : "Telegram & Alerts"}
+            </Link>
             {canAccessAdmin ? (
               <Link
                 href={`/${locale}/admin`}
