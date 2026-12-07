@@ -58,17 +58,15 @@ export function PublicFooter({ locale, copy, copyrightYear }: PublicFooterProps)
             <Link
               href={`/${locale}`}
               aria-label={copy.brand.homeAriaLabel}
-              className="shadow-subtle inline-flex w-fit items-center gap-2.5 rounded-lg bg-white px-3 py-1.5"
+              className="inline-flex w-fit items-center gap-2.5"
             >
-              <span className="relative flex h-9 w-24 items-center overflow-hidden">
-                <Image
-                  src="/images/brand/robo-logo.jpg"
-                  alt="ROBO"
-                  width={96}
-                  height={36}
-                  className="h-20 w-24 object-cover object-center"
-                />
-              </span>
+              <Image
+                src="/images/brand/robo-logo.png"
+                alt="ROBO"
+                width={96}
+                height={36}
+                className="h-9 w-24 object-contain"
+              />
             </Link>
             <p className="type-body-sm text-text-inverse/80">{copy.brand.footerDescription}</p>
             <p className="type-caption text-brand-accent font-semibold">{copy.brand.tagline}</p>

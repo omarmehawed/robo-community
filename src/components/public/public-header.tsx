@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,6 +14,10 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Separator,
 } from "@/components/ui";
 import { type PublicCopy } from "@/content/public";
@@ -30,16 +34,19 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
   const pathname = usePathname() ?? `/${locale}`;
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const primaryItems = [
-    { href: `/${locale}`, label: copy.nav.home, exact: true },
-    { href: `/${locale}/about`, label: copy.nav.about },
-    { href: `/${locale}/committees`, label: copy.nav.committees },
-    { href: `/${locale}/activities`, label: copy.nav.activities },
+  const activityItems = [
     { href: `/${locale}/events`, label: copy.nav.events },
     { href: `/${locale}/competitions`, label: copy.nav.competitions },
     { href: `/${locale}/achievements`, label: copy.nav.achievements },
-    { href: `/${locale}/leadership`, label: copy.nav.leadership },
   ];
+
+  const flatBeforeActivities = [
+    { href: `/${locale}`, label: copy.nav.home, exact: true },
+    { href: `/${locale}/about`, label: copy.nav.about },
+    { href: `/${locale}/committees`, label: copy.nav.committees },
+  ];
+
+  const leadershipItem = { href: `/${locale}/leadership`, label: copy.nav.leadership };
 
   const secondaryItems = [
     { href: `/${locale}/partners`, label: copy.nav.partners },
@@ -53,6 +60,8 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const isActivitiesActive = activityItems.some((item) => isActive(item.href));
+
   return (
     <header className="border-border bg-surface/98 shadow-subtle sticky top-0 z-[var(--z-sticky)] border-b backdrop-blur-xs">
       <a
@@ -63,30 +72,27 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
       </a>
 
       <Container size="dashboard" className="flex h-18 items-center justify-between gap-3">
-        {/* Brand — Actual ROBO logo seamlessly presented on the white header surface */}
+        {/* Brand — Transparent ROBO logo on white navbar */}
         <Link
           href={`/${locale}`}
           aria-label={copy.brand.homeAriaLabel}
-          className="group inline-flex shrink-0 items-center gap-2.5 rounded-md py-1"
+          className="group inline-flex shrink-0 items-center rounded-md py-1"
         >
-          <span className="relative flex h-11 w-28 items-center overflow-hidden">
+          <span className="relative flex h-11 w-28 items-center">
             <Image
-              src="/images/brand/robo-logo.jpg"
+              src="/images/brand/robo-logo.png"
               alt="ROBO"
               width={112}
               height={44}
               priority
-              className="h-24 w-28 object-cover object-center transition-transform duration-150 group-hover:scale-[1.03]"
+              className="h-11 w-28 object-contain transition-transform duration-150 group-hover:scale-[1.03]"
             />
-          </span>
-          <span className="border-border text-brand-secondary hidden border-s ps-2.5 text-xs font-semibold tracking-wide sm:inline">
-            Ecosystem
           </span>
         </Link>
 
-        {/* Desktop Primary Navigation */}
-        <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 xl:flex">
-          {primaryItems.map((item) => {
+        {/* Desktop Primary Navigation (5 top-level items, lg+) */}
+        <nav aria-label="Primary navigation" className="hidden items-center gap-1 lg:flex">
+          {flatBeforeActivities.map((item) => {
             const active = isActive(item.href, item.exact);
             return (
               <Link
@@ -94,9 +100,9 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                  "relative rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
                   active
-                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-2.5 after:bottom-0.5 after:h-0.5 after:rounded-full"
+                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full"
                     : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
                 )}
               >
@@ -104,10 +110,67 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
               </Link>
             );
           })}
+
+          {/* Activities Dropdown (Events, Competitions, Achievements) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-current={isActivitiesActive ? "page" : undefined}
+                className={cn(
+                  "relative inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none",
+                  isActivitiesActive
+                    ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full"
+                    : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
+                )}
+              >
+                <span>{copy.nav.activities}</span>
+                <ChevronDown className="h-4 w-4 opacity-80" aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="bg-background border-border shadow-elevated min-w-[180px] rounded-lg border py-1"
+            >
+              {activityItems.map((item) => {
+                const active = isActive(item.href);
+                return (
+                  <DropdownMenuItem key={item.href} asChild className="p-0">
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "block w-full px-4 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-surface-accent text-brand-primary font-semibold"
+                          : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Leadership */}
+          <Link
+            href={leadershipItem.href}
+            aria-current={isActive(leadershipItem.href) ? "page" : undefined}
+            className={cn(
+              "relative rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+              isActive(leadershipItem.href)
+                ? "bg-surface-accent text-brand-primary after:bg-brand-accent font-semibold after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:rounded-full"
+                : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
+            )}
+          >
+            {leadershipItem.label}
+          </Link>
         </nav>
 
-        {/* Desktop Actions */}
-        <div className="hidden items-center gap-2 xl:flex">
+        {/* Desktop Actions (lg+) */}
+        <div className="hidden items-center gap-2 lg:flex">
           <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} />
           <Button asChild size="sm" variant="outline">
             <Link href={`/${locale}/login`}>{copy.nav.login}</Link>
@@ -117,8 +180,8 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
           </Button>
         </div>
 
-        {/* Mobile / Tablet Controls */}
-        <div className="flex items-center gap-2 xl:hidden">
+        {/* Mobile / Tablet Controls (< lg) */}
+        <div className="flex items-center gap-2 lg:hidden">
           <LanguageSwitcher locale={locale} ariaLabel={copy.nav.languageLabel} compact />
           <Drawer open={mobileOpen} onOpenChange={setMobileOpen}>
             <DrawerTrigger asChild>
@@ -134,26 +197,21 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
             <DrawerContent side="end" closeLabel={copy.nav.closeMenu}>
               <DrawerHeader>
                 <DrawerTitle>
-                  <span className="inline-flex items-center gap-2">
-                    <span className="relative flex h-10 w-24 items-center overflow-hidden">
-                      <Image
-                        src="/images/brand/robo-logo.jpg"
-                        alt="ROBO"
-                        width={96}
-                        height={40}
-                        className="h-20 w-24 object-cover object-center"
-                      />
-                    </span>
-                    <span className="type-caption text-brand-secondary font-semibold">
-                      Ecosystem
-                    </span>
+                  <span className="relative flex h-10 w-24 items-center">
+                    <Image
+                      src="/images/brand/robo-logo.png"
+                      alt="ROBO"
+                      width={96}
+                      height={40}
+                      className="h-10 w-24 object-contain"
+                    />
                   </span>
                 </DrawerTitle>
                 <DrawerDescription>{copy.brand.tagline}</DrawerDescription>
               </DrawerHeader>
 
               <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
-                {primaryItems.map((item) => {
+                {flatBeforeActivities.map((item) => {
                   const active = isActive(item.href, item.exact);
                   return (
                     <Link
@@ -172,6 +230,47 @@ export function PublicHeader({ locale, copy }: PublicHeaderProps) {
                     </Link>
                   );
                 })}
+
+                {/* Grouped Activities section */}
+                <p className="type-overline text-brand-accent mt-2 px-3 py-1">
+                  {copy.nav.activities}
+                </p>
+                <div className="flex flex-col gap-1 ps-3">
+                  {activityItems.map((item) => {
+                    const active = isActive(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => setMobileOpen(false)}
+                        className={cn(
+                          "rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                          active
+                            ? "border-brand-accent bg-surface-accent text-brand-primary border-s-2 font-semibold"
+                            : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+
+                {/* Leadership */}
+                <Link
+                  href={leadershipItem.href}
+                  aria-current={isActive(leadershipItem.href) ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={cn(
+                    "mt-1 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
+                    isActive(leadershipItem.href)
+                      ? "border-brand-accent bg-surface-accent text-brand-primary border-s-2 font-semibold"
+                      : "text-brand-secondary hover:bg-surface-secondary hover:text-brand-primary",
+                  )}
+                >
+                  {leadershipItem.label}
+                </Link>
 
                 <Separator className="my-3" />
 

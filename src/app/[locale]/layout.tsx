@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   },
   description: siteConfig.description,
   icons: {
-    icon: "/images/brand/robo-logo.jpg",
-    apple: "/images/brand/robo-logo.jpg",
+    icon: "/images/brand/robo-logo.png",
+    apple: "/images/brand/robo-logo.png",
   },
 };
 

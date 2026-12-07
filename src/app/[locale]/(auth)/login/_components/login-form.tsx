@@ -47,6 +47,14 @@ export function LoginForm({ locale, copy, nextPath }: LoginFormProps) {
         id="login-password"
         name="password"
         label={copy.common.passwordLabel}
+        labelAction={
+          <Link
+            href={`/${locale}/forgot-password`}
+            className="text-accent-text text-xs font-medium hover:underline"
+          >
+            {copy.login.forgotPasswordLink}
+          </Link>
+        }
         placeholder={copy.common.passwordPlaceholder}
         autoComplete="current-password"
         showLabel={copy.common.showPassword}
@@ -75,16 +83,10 @@ export function LoginForm({ locale, copy, nextPath }: LoginFormProps) {
         {pending ? copy.login.submitting : copy.login.submit}
       </Button>
 
-      <div className="border-border mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-4 text-xs sm:text-sm">
-        <Link
-          href={`/${locale}/forgot-password`}
-          className="text-accent-text font-medium hover:underline"
-        >
-          {copy.login.forgotPasswordLink}
-        </Link>
+      <div className="border-border mt-2 flex items-center justify-start border-t pt-4">
         <Link
           href={`/${locale}/activate`}
-          className="text-brand-secondary hover:text-accent-text font-medium hover:underline"
+          className="text-brand-secondary hover:text-accent-text text-xs font-medium hover:underline sm:text-sm"
         >
           {copy.login.activateAccountLink}
         </Link>

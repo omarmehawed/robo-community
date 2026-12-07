@@ -71,7 +71,7 @@ test.describe("Phase 4 — Authentication, Access Control & Protected Routes (Pr
     // Standalone (auth) layout must render ZERO public header and ZERO public footer
     await expect(page.locator("header")).toHaveCount(0);
     await expect(page.locator("footer")).toHaveCount(0);
-    await expect(page.locator('img[src*="robo-logo.jpg"]')).toBeVisible();
+    await expect(page.locator('img[src*="robo-logo.png"]')).toBeVisible();
     await expect(page.locator('img[src*="robo-hero-robot.jpg"]')).toBeVisible();
 
     // Check companion auth routes also exclude public header & footer

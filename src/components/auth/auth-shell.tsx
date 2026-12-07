@@ -18,7 +18,7 @@ export interface AuthShellProps {
 
 /**
  * Standalone split-screen ROBO Authentication Shell.
- * Features the official ROBO logo (`robo-logo.jpg`) and bespoke 3D ROBO autonomous
+ * Features the official ROBO logo (`robo-logo.png`) and bespoke 3D ROBO autonomous
  * robot visual (`robo-hero-robot.jpg`) in an engineering-styled Deep Navy & Cyan layout.
  * Renders without the Public Website Header or Public Website Footer.
  */
@@ -57,7 +57,7 @@ export function AuthShell({
             className="inline-flex items-center gap-3 rounded-xl bg-white px-3.5 py-2 shadow-sm transition-transform hover:scale-[1.01]"
           >
             <Image
-              src="/images/brand/robo-logo.jpg"
+              src="/images/brand/robo-logo.png"
               alt="ROBO"
               width={112}
               height={44}

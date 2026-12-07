@@ -3,7 +3,6 @@
 import {
   Activity,
   Award,
-  BarChart3,
   BookOpen,
   Calendar,
   CheckSquare,
@@ -32,27 +31,9 @@ import { LanguageSwitcher } from "@/components/public";
 import { Badge, Button } from "@/components/ui";
 import { type AdminCopy } from "@/content/admin/copy";
 import { type Locale } from "@/i18n";
-import { PLANNED_ADMIN_MODULES } from "@/modules/admin";
 import { logoutAction } from "@/modules/auth";
 import { PERMISSIONS } from "@/modules/rbac";
 import { cn } from "@/lib/utilities";
-
-const PLANNED_ICONS: Record<string, typeof Users> = {
-  members: Users,
-  leadership: Shield,
-  committees: UsersRound,
-  recruitment: UserPlus,
-  "points-ranks": Award,
-  tasks: CheckSquare,
-  "events-attendance": Calendar,
-  competitions: Trophy,
-  announcements: Megaphone,
-  telegram: Send,
-  "reports-analytics": BarChart3,
-  cms: FileText,
-  projects: FolderKanban,
-  learning: BookOpen,
-};
 
 export interface AdminShellProps {
   locale: Locale;
@@ -96,9 +77,6 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
       ? pathname === href
       : pathname === href || pathname.startsWith(`${href}/`);
 
-  const plannedItems = PLANNED_ADMIN_MODULES.filter((m) => m.status === "planned");
-  const deferredItems = PLANNED_ADMIN_MODULES.filter((m) => m.status === "coming_soon");
-
   const renderNavContent = (onNavigate?: () => void) => (
     <div className="flex h-full flex-col">
       {/* ROBO Admin Brand Header */}
@@ -108,17 +86,13 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           onClick={() => onNavigate?.()}
           className="flex items-center gap-2.5"
         >
-          <div className="rounded-md bg-white px-2 py-1 shadow-xs">
-            <div className="relative flex h-6 w-16 items-center justify-center overflow-hidden">
-              <Image
-                src="/images/brand/robo-logo.jpg"
-                alt="ROBO"
-                width={64}
-                height={24}
-                className="h-14 w-16 object-cover object-center"
-              />
-            </div>
-          </div>
+          <Image
+            src="/images/brand/robo-logo.png"
+            alt="ROBO"
+            width={96}
+            height={36}
+            className="h-9 w-24 shrink-0 object-contain"
+          />
           <div className="flex flex-col text-start">
             <span className="text-text-inverse text-sm font-bold">{copy.brandTitle}</span>
             <span className="text-brand-accent text-[11px] font-medium">{copy.brandSubtitle}</span>
@@ -454,69 +428,26 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           </div>
         ) : null}
 
-        {/* Planned Community Modules (Phases 6-14) */}
-        <div>
-          <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            {copy.navGroups.planned}
-          </p>
-          <div className="flex flex-col gap-0.5">
-            {plannedItems.map((mod) => {
-              const Icon = PLANNED_ICONS[mod.slug] ?? LayoutDashboard;
-              const href = `/${locale}/admin/modules/${mod.slug}`;
-              const active = isActive(href);
-              return (
-                <Link
-                  key={mod.slug}
-                  href={href}
-                  onClick={() => onNavigate?.()}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors",
-                    active
-                      ? "bg-brand-secondary text-brand-accent"
-                      : "text-text-inverse/70 hover:bg-brand-secondary/60 hover:text-text-inverse",
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{locale === "ar" ? mod.titleAr : mod.titleEn}</span>
-                  </span>
-                  <span className="border-brand-accent/30 bg-brand-primary/70 text-brand-accent shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium">
-                    {locale === "ar" ? mod.phaseLabelAr : mod.phaseLabelEn}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Deferred Modules (Projects & Learning) */}
-        <div>
-          <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            {copy.navGroups.deferred}
-          </p>
-          <div className="flex flex-col gap-0.5">
-            {deferredItems.map((mod) => {
-              const Icon = PLANNED_ICONS[mod.slug] ?? FolderKanban;
-              const href = `/${locale}/admin/modules/${mod.slug}`;
-              return (
-                <Link
-                  key={mod.slug}
-                  href={href}
-                  onClick={() => onNavigate?.()}
-                  className="text-text-inverse/60 hover:bg-brand-secondary/60 hover:text-text-inverse flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-sm transition-colors"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{locale === "ar" ? mod.titleAr : mod.titleEn}</span>
-                  </span>
-                  <span className="border-text-inverse/20 text-text-inverse/70 shrink-0 rounded border px-1.5 py-0.5 text-[10px]">
-                    {copy.nav.comingSoonBadge}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+        {/* Coming Soon (Non-Interactive) */}
+        <div className="flex flex-col gap-0.5 pt-2">
+          <span className="text-text-inverse/40 flex cursor-not-allowed items-center justify-between gap-2.5 px-2.5 py-1.5 text-sm">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <FolderKanban className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{locale === "ar" ? "المشاريع" : "Projects"}</span>
+            </span>
+            <span className="border-text-inverse/20 text-text-inverse/50 shrink-0 rounded border px-1.5 py-0.5 text-[10px]">
+              {copy.nav.comingSoonBadge}
+            </span>
+          </span>
+          <span className="text-text-inverse/40 flex cursor-not-allowed items-center justify-between gap-2.5 px-2.5 py-1.5 text-sm">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{locale === "ar" ? "التعلم" : "Learning"}</span>
+            </span>
+            <span className="border-text-inverse/20 text-text-inverse/50 shrink-0 rounded border px-1.5 py-0.5 text-[10px]">
+              {copy.nav.comingSoonBadge}
+            </span>
+          </span>
         </div>
       </nav>
 

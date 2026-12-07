@@ -75,13 +75,13 @@ export function FoundationsSection({ dir }: FoundationsSectionProps) {
                 <Badge variant="neutral">1024×1024</Badge>
               </div>
               <CardDescription>
-                <code>public/images/brand/robo-logo.jpg</code>
+                <code>public/images/brand/robo-logo.png</code>
               </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="border-border bg-surface flex items-center justify-center rounded-lg border p-4">
                 <Image
-                  src="/images/brand/robo-logo.jpg"
+                  src="/images/brand/robo-logo.png"
                   alt="Supplied ROBO logo asset"
                   width={260}
                   height={110}

@@ -79,7 +79,7 @@ export default async function AboutPage({ params }: AboutPageProps) {
             </div>
             <div className="flex items-center justify-center rounded-xl bg-white p-6">
               <Image
-                src="/images/brand/robo-logo.jpg"
+                src="/images/brand/robo-logo.png"
                 alt="ROBO supplied brand logo"
                 width={260}
                 height={110}

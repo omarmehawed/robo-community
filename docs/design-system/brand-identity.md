@@ -46,6 +46,6 @@
 
 ## 3. Logo & Typography Status
 
-- **Supplied Logo Asset:** `public/images/brand/robo-logo.jpg` (1024×1024 JPEG, white background; displayed framed on About & Showcase).
+- **Supplied Logo Asset:** `public/images/brand/robo-logo.png` (transparent PNG-24; rendered directly on both light and deep navy surfaces).
 - **Provisional UI Wordmark:** `BrandWordmark` (`src/components/shared/brand-wordmark.tsx`) styled in Deep Navy / White + ROBO Cyan until SVG and transparent PNG logo files are supplied.
 - **Typography (Unchanged):** `Geist` (Latin), `Noto Sans Arabic` (Arabic), `Geist Mono` (Technical).

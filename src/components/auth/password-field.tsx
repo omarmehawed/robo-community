@@ -1,11 +1,13 @@
 "use client";
 
+import { type ReactNode } from "react";
 import { Input, Label } from "@/components/ui";
 
 export interface PasswordFieldProps {
   id: string;
   name: string;
   label: string;
+  labelAction?: ReactNode | undefined;
   placeholder: string;
   autoComplete?: string;
   required?: boolean;
@@ -19,6 +21,7 @@ export function PasswordField({
   id,
   name,
   label,
+  labelAction,
   placeholder,
   autoComplete,
   required = true,
@@ -27,9 +30,12 @@ export function PasswordField({
 }: PasswordFieldProps) {
   return (
     <div className="flex flex-col gap-1.5 text-start">
-      <Label htmlFor={id} required={required}>
-        {label}
-      </Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={id} required={required}>
+          {label}
+        </Label>
+        {labelAction}
+      </div>
       <Input
         id={id}
         name={name}
