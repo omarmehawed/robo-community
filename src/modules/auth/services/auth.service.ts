@@ -1,9 +1,16 @@
 import "server-only";
-import { AccountStatus, AuditResult, PasswordResetRequestStatus } from "@/generated/prisma/client";
+import {
+  AccountStatus,
+  AuditResult,
+  NotificationCategory,
+  PasswordResetRequestStatus,
+} from "@/generated/prisma/client";
 import { AuthenticationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
+import { parseUserAgentSummary } from "@/lib/user-agent";
 import { recordAuditEvent } from "@/modules/audit";
 import { assertPermission, can, PERMISSIONS, type AuthPrincipal } from "@/modules/rbac";
+import { dispatchSystemTelegramEvent } from "@/modules/telegram-server";
 import {
   generateOpaqueToken,
   hashOpaqueToken,
@@ -260,6 +267,28 @@ export async function loginUser(
     metadata: { rememberMe },
   });
 
+  const parsedLoginUa = parseUserAgentSummary(meta.userAgent);
+  await dispatchSystemTelegramEvent({
+    templateKey: "AUTH_LOGIN_SUCCESS",
+    eventKey: "auth.login.succeeded",
+    category: "AUTHENTICATION",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: [user.id],
+    affectedUserId: user.id,
+    actorUserId: user.id,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    recordSecurityEvent: true,
+    variables: {
+      user_name: user.displayName,
+      login_method: isEmailIdentifier ? "Email & Password" : "Username & Password",
+      ip_address: meta.ipAddress ?? "غير متاح",
+      device_name: parsedLoginUa.os ?? "غير متاح",
+      browser_name: parsedLoginUa.browser ?? "غير متاح",
+      timestamp: new Date().toISOString(),
+    },
+  });
+
   const principal = await buildAuthPrincipalForUser(user.id);
   const hasAdminAccess = principal ? can(principal, PERMISSIONS.ADMIN_DASHBOARD_VIEW) : false;
 
@@ -406,6 +435,7 @@ export async function activateAccountWithToken(
         passwordHash,
         status: AccountStatus.ACTIVE,
         passwordChangedAt: now,
+        mustChangePassword: false,
       },
     });
   });
@@ -659,6 +689,7 @@ export async function completePasswordReset(
       data: {
         passwordHash,
         passwordChangedAt: now,
+        mustChangePassword: false,
         failedLoginAttempts: 0,
         lockedUntil: null,
       },
@@ -730,6 +761,7 @@ export async function changeUserPassword(
     data: {
       passwordHash: nextHash,
       passwordChangedAt: new Date(),
+      mustChangePassword: false,
     },
   });
 
@@ -744,6 +776,26 @@ export async function changeUserPassword(
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
+  });
+
+  const parsedPwdUa = parseUserAgentSummary(meta.userAgent);
+  await dispatchSystemTelegramEvent({
+    templateKey: "SECURITY_PASSWORD_CHANGED",
+    eventKey: "security.password.changed",
+    category: "SECURITY",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: [authCtx.userId],
+    affectedUserId: authCtx.userId,
+    actorUserId: authCtx.userId,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    recordSecurityEvent: true,
+    variables: {
+      user_name: authCtx.displayName,
+      timestamp: new Date().toISOString(),
+      ip_address: meta.ipAddress ?? "غير متاح",
+      device_name: parsedPwdUa.summary ?? "غير متاح",
+    },
   });
 
   return { ok: true };

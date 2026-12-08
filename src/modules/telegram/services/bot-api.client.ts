@@ -147,16 +147,20 @@ export function sendTelegramMessage(
   chatId: string | number | bigint,
   htmlText: string,
   apiBaseUrl?: string,
+  inlineButton?: { text: string; url: string } | null,
 ) {
-  return callTelegramBotApi<{ message_id: number }>(
-    botToken,
-    "sendMessage",
-    {
-      chat_id: String(chatId),
-      text: htmlText,
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    },
-    apiBaseUrl,
-  );
+  const payload: Record<string, unknown> = {
+    chat_id: String(chatId),
+    text: htmlText,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+  };
+
+  if (inlineButton && /^https:\/\//i.test(inlineButton.url)) {
+    payload.reply_markup = {
+      inline_keyboard: [[{ text: inlineButton.text, url: inlineButton.url }]],
+    };
+  }
+
+  return callTelegramBotApi<{ message_id: number }>(botToken, "sendMessage", payload, apiBaseUrl);
 }

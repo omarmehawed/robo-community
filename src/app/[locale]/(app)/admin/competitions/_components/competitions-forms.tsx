@@ -1221,7 +1221,7 @@ export function ApproveResultForm({
       </label>
       <label className="flex items-center gap-1 text-xs">
         <input type="checkbox" name="syncToAchievement" defaultChecked />
-        {isAr ? "ربط بإنجازات المرحلة 8" : "Link Phase 8 Achievement"}
+        {isAr ? "ربط بالإنجازات" : "Link Achievement"}
       </label>
       <Button
         type="submit"

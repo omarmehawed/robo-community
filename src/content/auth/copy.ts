@@ -206,24 +206,23 @@ const authCopyEn: AuthCopy = {
     overline: "AUTHENTICATED WORKSPACE",
     title: "ROBO Member Workspace",
     description:
-      "Your session is verified server-side. Dedicated member profile and committee tools will appear here in upcoming phases.",
+      "Your session is verified server-side. Access your profile, tasks, points, competitions, and notifications from here.",
     rolesTitle: "Your Active Platform Roles",
     securityCta: "Password & Security",
-    adminCta: "Admin Access Gate",
+    adminCta: "Admin Control Center",
     phaseNotice:
-      "Phase 4 establishes secure authentication, session management, and server-side RBAC. Full workspace modules arrive in Phases 5 and 6.",
+      "Your account is protected by server-side session verification and role-based access control.",
   },
   adminGate: {
     overline: "PROTECTED ADMIN AREA",
-    title: "Admin Control Center Foundation",
-    description:
-      "Server-side authentication and RBAC authorization verified. The full Admin Control Center will be implemented in Phase 5.",
+    title: "Admin Control Center",
+    description: "Server-side authentication and role-based authorization verified.",
     authorizedBadge: "RBAC Authorized",
     deniedTitle: "Access Denied",
     deniedDescription:
       "Your account does not hold the required administrative permission to access this area.",
     phaseNotice:
-      "Phase 4 protects this route via PostgreSQL session verification and centralized RBAC. Phase 5 will deliver the full Admin sidebar, dashboard, RBAC UI, audit logs, and settings.",
+      "This area is protected via PostgreSQL session verification and centralized role-based access control.",
     securityCta: "Account Security",
     workspaceCta: "Return to Workspace",
   },
@@ -330,23 +329,20 @@ const authCopyAr: AuthCopy = {
     overline: "مساحة مصادق عليها",
     title: "مساحة عضو روبو",
     description:
-      "تم التحقق من جلستك على الخادم. ستظهر أدوات الملف الشخصي واللجان هنا في المراحل القادمة.",
+      "تم التحقق من جلستك على الخادم. يمكنك الوصول إلى ملفك الشخصي ومهامك ونقاطك ومسابقاتك وإشعاراتك من هنا.",
     rolesTitle: "أدوار المنصة النشطة",
     securityCta: "كلمة المرور والأمان",
-    adminCta: "بوابة الإدارة",
-    phaseNotice:
-      "تؤسس المرحلة الرابعة المصادقة الآمنة وإدارة الجلسات والصلاحيات على الخادم. وستصل الوحدات الكاملة في المرحلتين الخامسة والسادسة.",
+    adminCta: "لوحة التحكم الإدارية",
+    phaseNotice: "حسابك محمي بالتحقق من الجلسات على الخادم ونظام الصلاحيات القائم على الأدوار.",
   },
   adminGate: {
     overline: "منطقة إدارية محمية",
-    title: "أساس لوحة التحكم الإدارية",
-    description:
-      "تم التحقق من المصادقة وصلاحيات الوصول على الخادم. سيتم بناء لوحة التحكم الإدارية الكاملة في المرحلة الخامسة.",
+    title: "لوحة التحكم الإدارية",
+    description: "تم التحقق من المصادقة وصلاحيات الوصول على الخادم.",
     authorizedBadge: "مصرح عبر RBAC",
     deniedTitle: "الوصول مرفوض",
     deniedDescription: "لا يملك حسابك الصلاحية الإدارية المطلوبة للوصول إلى هذه المنطقة.",
-    phaseNotice:
-      "تحمي المرحلة الرابعة هذا المسار عبر التحقق من جلسة PostgreSQL ونظام الصلاحيات المركزي. وستقدم المرحلة الخامسة القائمة الجانبية واللوحة وإدارة الأدوار وسجلات التدقيق والإعدادات.",
+    phaseNotice: "هذه المنطقة محمية عبر التحقق من جلسة PostgreSQL ونظام الصلاحيات المركزي.",
     securityCta: "أمان الحساب",
     workspaceCta: "العودة إلى المساحة",
   },

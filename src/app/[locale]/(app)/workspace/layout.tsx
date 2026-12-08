@@ -23,6 +23,9 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
   if (!authCtx) {
     redirect(`/${locale}/login?next=/${locale}/workspace`);
   }
+  if (authCtx.mustChangePassword) {
+    redirect(`/${locale}/settings/security?forced=1`);
+  }
 
   const canAccessAdmin = hasPermission(authCtx, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
   const canViewOwnTasks = hasPermission(authCtx, PERMISSIONS.TASKS_VIEW, {
@@ -44,6 +47,13 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
       user={{
         displayName: authCtx.displayName,
         username: authCtx.username,
+        avatarFileId: authCtx.avatarFileId,
+        systemRole: authCtx.systemRole,
+        functionalRole: authCtx.functionalRole,
+        committeeName:
+          locale === "ar"
+            ? (authCtx.activeCommitteeNameAr ?? authCtx.activeCommitteeNameEn ?? null)
+            : (authCtx.activeCommitteeNameEn ?? null),
         roles: [authCtx.systemRole, ...(authCtx.functionalRole ? [authCtx.functionalRole] : [])],
       }}
       access={{

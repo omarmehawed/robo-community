@@ -10,7 +10,7 @@ import { LoginForm } from "./_components/login-form";
 
 interface LoginPageProps {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; tg_error?: string }>;
 }
 
 export async function generateMetadata({ params }: LoginPageProps): Promise<Metadata> {
@@ -44,7 +44,7 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
     );
   }
 
-  const { next } = await searchParams;
+  const { next, tg_error } = await searchParams;
   const copy = getAuthCopy(locale);
 
   return (
@@ -60,6 +60,9 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
         locale={locale}
         copy={copy}
         {...(typeof next === "string" && next.startsWith(`/${locale}/`) ? { nextPath: next } : {})}
+        {...(typeof tg_error === "string" && tg_error.trim()
+          ? { telegramError: tg_error.trim() }
+          : {})}
       />
     </AuthShell>
   );

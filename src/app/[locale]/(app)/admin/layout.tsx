@@ -28,6 +28,9 @@ export default async function AdminLayout({ children, params }: AdminLayoutProps
   if (!authCtx) {
     redirect(`/${locale}/login?next=/${locale}/admin`);
   }
+  if (authCtx.mustChangePassword) {
+    redirect(`/${locale}/settings/security?forced=1`);
+  }
 
   if (!hasPermission(authCtx, PERMISSIONS.ADMIN_DASHBOARD_VIEW)) {
     const authCopy = getAuthCopy(locale);
@@ -62,6 +65,12 @@ export default async function AdminLayout({ children, params }: AdminLayoutProps
       user={{
         displayName: authCtx.displayName,
         username: authCtx.username,
+        avatarFileId: authCtx.avatarFileId,
+        functionalRole: authCtx.functionalRole,
+        committeeName:
+          locale === "ar"
+            ? (authCtx.activeCommitteeNameAr ?? authCtx.activeCommitteeNameEn ?? null)
+            : (authCtx.activeCommitteeNameEn ?? null),
         systemRole: authCtx.systemRole,
         roles: [authCtx.systemRole, ...(authCtx.functionalRole ? [authCtx.functionalRole] : [])],
         permissions: authCtx.permissions,

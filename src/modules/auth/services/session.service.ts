@@ -28,6 +28,8 @@ export interface AuthSessionContext extends AuthPrincipal {
   sessionId: string;
   rememberMe: boolean;
   expiresAt: Date;
+  mustChangePassword?: boolean;
+  avatarFileId?: string | null;
 }
 
 export interface SessionRequestMeta {
@@ -198,7 +200,9 @@ export async function buildAuthPrincipalForUser(userId: string): Promise<AuthPri
           include: {
             committeeMemberships: {
               where: { endedAt: null },
-              include: { committee: { select: { id: true, code: true } } },
+              include: {
+                committee: { select: { id: true, code: true, nameEn: true, nameAr: true } },
+              },
               take: 1,
             },
             functionalRoleAssignments: {
@@ -288,6 +292,8 @@ export async function buildAuthPrincipalForUser(userId: string): Promise<AuthPri
     memberId: member?.id ?? null,
     activeCommitteeId,
     activeCommitteeCode: activeMembership?.committee.code ?? null,
+    activeCommitteeNameEn: activeMembership?.committee.nameEn ?? null,
+    activeCommitteeNameAr: activeMembership?.committee.nameAr ?? null,
     effectiveGrants: resolved.effectiveGrants,
     permissions: resolved.permissions,
   };
@@ -315,6 +321,13 @@ export const getCurrentAuthContext = cache(async (): Promise<AuthSessionContext 
       rememberMe: true,
       expiresAt: true,
       revokedAt: true,
+      lastSeenAt: true,
+      user: {
+        select: {
+          mustChangePassword: true,
+          avatarFileId: true,
+        },
+      },
     },
   });
 
@@ -327,10 +340,22 @@ export const getCurrentAuthContext = cache(async (): Promise<AuthSessionContext 
     return null;
   }
 
+  // Opportunistically refresh Session.lastSeenAt at most once every 5 minutes to keep "Last Active" accurate without write amplification.
+  if (now.getTime() - session.lastSeenAt.getTime() > 5 * 60 * 1000) {
+    void getPrismaClient()
+      .session.update({
+        where: { id: session.id },
+        data: { lastSeenAt: now },
+      })
+      .catch(() => {});
+  }
+
   return {
     sessionId: session.id,
     rememberMe: session.rememberMe,
     expiresAt: session.expiresAt,
+    mustChangePassword: session.user.mustChangePassword,
+    avatarFileId: session.user.avatarFileId,
     ...principal,
   };
 });

@@ -313,9 +313,9 @@ export function RolesMatrixClient({
           </CardHeader>
 
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
+            <div className="max-h-[520px] overflow-x-auto overflow-y-auto">
               <table className="w-full border-collapse text-start text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr className="border-border bg-surface-secondary border-y text-xs uppercase">
                     <th className="text-muted-foreground px-5 py-3 font-semibold">
                       {isAr ? "الصلاحية" : "Permission"}

@@ -97,6 +97,20 @@ export async function resolveAuthorizedFileDelivery(
     authorized =
       hasPermission(authCtx, PERMISSIONS.COMPETITIONS_STAGES_MANAGE) ||
       hasPermission(authCtx, PERMISSIONS.COMPETITIONS_VIEW);
+  } else if (file.module === "USER_AVATAR") {
+    if (
+      file.uploadedById === authCtx.userId ||
+      hasPermission(authCtx, PERMISSIONS.SYSTEM_USERS_MANAGE) ||
+      hasPermission(authCtx, PERMISSIONS.MEMBERS_DIRECTORY_VIEW)
+    ) {
+      authorized = true;
+    } else {
+      const owner = await prisma.user.findFirst({
+        where: { id: authCtx.userId, avatarFileId: file.id },
+        select: { id: true },
+      });
+      authorized = Boolean(owner);
+    }
   } else if (file.uploadedById === authCtx.userId) {
     authorized = true;
   }

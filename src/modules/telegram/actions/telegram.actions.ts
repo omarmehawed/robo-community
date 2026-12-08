@@ -21,6 +21,7 @@ import {
   unlinkMemberTelegram,
   updateMemberNotificationPreference,
 } from "../services/telegram.service";
+import { disconnectTelegramBot } from "../services/telegram-config.service";
 
 async function getMeta() {
   const h = await headers();
@@ -51,21 +52,50 @@ export async function saveTelegramCredentialsAction(
   if (!authCtx) redirect(`/${locale}/login`);
 
   try {
-    await saveTelegramCredentials(
+    const summary = await saveTelegramCredentials(
       authCtx,
       {
         botToken: String(formData.get("botToken") ?? ""),
+        botDisplayName: String(formData.get("botDisplayName") ?? ""),
         webhookSecret: String(formData.get("webhookSecret") ?? ""),
         integrationEnabled: formData.get("integrationEnabled") === "on",
       },
       await getMeta(),
     );
-    revalidatePath(`/${locale}/admin/telegram`);
-    return { status: "success" };
+    revalidatePath(`/${locale}/admin/telegram`, "layout");
+    return {
+      status: "success",
+      message: summary.botUsername
+        ? `Connected & saved as @${summary.botUsername}.`
+        : "Telegram configuration saved securely.",
+    };
   } catch (error) {
     return {
       status: "error",
       message: error instanceof AppError ? error.message : "Failed to save Telegram credentials.",
+    };
+  }
+}
+
+export async function disconnectTelegramBotAction(
+  _prev: TelegramActionState,
+  formData: FormData,
+): Promise<TelegramActionState> {
+  const locale = normalizeLocale(formData.get("locale"));
+  const authCtx = await getCurrentAuthContext();
+  if (!authCtx) redirect(`/${locale}/login`);
+
+  try {
+    await disconnectTelegramBot(authCtx, await getMeta());
+    revalidatePath(`/${locale}/admin/telegram`, "layout");
+    return {
+      status: "success",
+      message: "Telegram bot disconnected. Templates, linked accounts, and logs were preserved.",
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof AppError ? error.message : "Failed to disconnect Telegram bot.",
     };
   }
 }

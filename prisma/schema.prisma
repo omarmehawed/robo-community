@@ -279,22 +279,57 @@ model ContactSubmission {
   @@map("contact_submissions")
 }
 
+enum UserThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+
+  @@map("user_theme_preference")
+}
+
+enum UserDateFormat {
+  DD_MM_YYYY
+  MM_DD_YYYY
+
+  @@map("user_date_format")
+}
+
+enum UserTimeFormat {
+  H12
+  H24
+
+  @@map("user_time_format")
+}
+
 model User {
   id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   username            String        @unique @db.VarChar(64)
   email               String?       @unique @db.VarChar(254)
+  firstName           String?       @map("first_name") @db.VarChar(80)
+  lastName            String?       @map("last_name") @db.VarChar(80)
   displayName         String        @map("display_name") @db.VarChar(120)
+  phone               String?       @db.VarChar(32)
+  bio                 String?       @db.Text
+  avatarFileId        String?       @map("avatar_file_id") @db.Uuid
   passwordHash        String?       @map("password_hash") @db.Text
+  mustChangePassword  Boolean       @default(false) @map("must_change_password")
   systemRole          SystemRole    @default(STUDENT) @map("system_role")
   status              AccountStatus @default(CREATED)
   failedLoginAttempts Int           @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime?     @map("locked_until") @db.Timestamptz(3)
   lastLoginAt         DateTime?     @map("last_login_at") @db.Timestamptz(3)
   passwordChangedAt   DateTime?     @map("password_changed_at") @db.Timestamptz(3)
+  deactivatedAt       DateTime?     @map("deactivated_at") @db.Timestamptz(3)
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  avatarFile                StoredFile?                @relation("UserAvatarFile", fields: [avatarFileId], references: [id], onDelete: SetNull)
+  preference                UserPreference?
+  dataExportRequests        UserDataExportRequest[]
   sessions                  Session[]
+  createdBroadcasts         NotificationBroadcast[]          @relation("NotificationBroadcastCreator")
+  broadcastRecipients       NotificationBroadcastRecipient[]
+  inAppNotifications        InAppNotification[]
   functionalRoleAssignments FunctionalRoleAssignment[] @relation("FunctionalRoleAssignmentUser")
   assignedFunctionalRoles   FunctionalRoleAssignment[] @relation("FunctionalRoleAssignmentAssigner")
   permissionOverrides       UserPermissionOverride[]   @relation("UserPermissionOverrideTarget")
@@ -311,7 +346,40 @@ model User {
 
   @@index([status])
   @@index([systemRole, status])
+  @@index([createdAt])
+  @@index([lastLoginAt])
   @@map("users")
+}
+
+model UserPreference {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String              @unique @map("user_id") @db.Uuid
+  locale            String              @default("en") @db.VarChar(8)
+  timezone          String              @default("UTC") @db.VarChar(64)
+  dateFormat        UserDateFormat      @default(DD_MM_YYYY) @map("date_format")
+  timeFormat        UserTimeFormat      @default(H24) @map("time_format")
+  theme             UserThemePreference @default(LIGHT)
+  notificationPrefs Json                @default("{}") @map("notification_prefs")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model UserDataExportRequest {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  format      String   @default("JSON") @db.VarChar(16)
+  status      String   @default("COMPLETED") @db.VarChar(24)
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("user_data_export_requests")
 }
 
 model Session {
@@ -1015,6 +1083,7 @@ enum StorageModule {
   COMPETITION_STAGE_FILE
   COMPETITION_COVER
   CMS_MEDIA
+  USER_AVATAR
 
   @@map("storage_module")
 }
@@ -1030,6 +1099,8 @@ model StoredFile {
   module       StorageModule
   uploadedById String?           @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  userAvatars User[] @relation("UserAvatarFile")
 
   @@index([module, visibility])
   @@index([uploadedById])
@@ -1431,6 +1502,7 @@ model TelegramBotConfig {
   botTelegramId           BigInt?                  @map("bot_telegram_id")
   botUsername             String?                  @map("bot_username") @db.VarChar(64)
   botDisplayName          String?                  @map("bot_display_name") @db.VarChar(120)
+  botLogoFileId           String?                  @map("bot_logo_file_id") @db.Uuid
   apiBaseUrl              String                   @default("https://api.telegram.org") @map("api_base_url") @db.VarChar(180)
   integrationEnabled      Boolean                  @default(false) @map("integration_enabled")
   webhookUrl              String?                  @map("webhook_url") @db.Text
@@ -1572,24 +1644,240 @@ model TelegramDelivery {
   category          NotificationCategory
   recipientUserId   String?               @map("recipient_user_id") @db.Uuid
   destinationChatId BigInt                @map("destination_chat_id")
-  templateId        String?               @map("template_id") @db.Uuid
-  announcementId    String?               @map("announcement_id") @db.Uuid
-  contentSnapshot   String                @map("content_snapshot") @db.Text
-  status            DeliveryStatus        @default(QUEUED)
-  attemptCount      Int                   @default(0) @map("attempt_count")
-  maxAttempts       Int                   @default(5) @map("max_attempts")
-  lastAttemptAt     DateTime?             @map("last_attempt_at") @db.Timestamptz(3)
-  nextRetryAt       DateTime              @default(now()) @map("next_retry_at") @db.Timestamptz(3)
-  processingLeaseAt DateTime?             @map("processing_lease_at") @db.Timestamptz(3)
-  telegramMessageId BigInt?               @map("telegram_message_id")
-  errorCategory     DeliveryErrorCategory @default(NONE) @map("error_category")
-  safeErrorMessage  String?               @map("safe_error_message") @db.Text
-  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  completedAt       DateTime?             @map("completed_at") @db.Timestamptz(3)
+  templateId           String?               @map("template_id") @db.Uuid
+  templateKey          String?               @map("template_key") @db.VarChar(80)
+  eventKey             String?               @map("event_key") @db.VarChar(80)
+  titleSnapshot        String?               @map("title_snapshot") @db.VarChar(200)
+  announcementId       String?               @map("announcement_id") @db.Uuid
+  broadcastRecipientId String?               @map("broadcast_recipient_id") @db.Uuid
+  contentSnapshot      String                @map("content_snapshot") @db.Text
+  actionLabel          String?               @map("action_label") @db.VarChar(64)
+  actionUrl            String?               @map("action_url") @db.Text
+  status               DeliveryStatus        @default(QUEUED)
+  attemptCount         Int                   @default(0) @map("attempt_count")
+  maxAttempts          Int                   @default(5) @map("max_attempts")
+  lastAttemptAt        DateTime?             @map("last_attempt_at") @db.Timestamptz(3)
+  nextRetryAt          DateTime              @default(now()) @map("next_retry_at") @db.Timestamptz(3)
+  processingLeaseAt    DateTime?             @map("processing_lease_at") @db.Timestamptz(3)
+  telegramMessageId    BigInt?               @map("telegram_message_id")
+  errorCategory        DeliveryErrorCategory @default(NONE) @map("error_category")
+  safeErrorMessage     String?               @map("safe_error_message") @db.Text
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt          DateTime?             @map("completed_at") @db.Timestamptz(3)
 
   @@index([status, nextRetryAt])
   @@index([category, status])
+  @@index([broadcastRecipientId])
   @@map("telegram_deliveries")
+}
+
+enum NotificationAudienceType {
+  ALL_ACTIVE_USERS
+  ENTIRE_COMMITTEE
+  SELECTED_USERS
+  SELECTED_COMMITTEE_MEMBERS
+}
+
+enum NotificationBroadcastStatus {
+  DRAFT
+  QUEUED
+  SENDING
+  COMPLETED
+  PARTIALLY_FAILED
+  FAILED
+}
+
+enum InAppDeliveryStatus {
+  CREATED
+  FAILED
+}
+
+enum BroadcastTelegramStatus {
+  PENDING
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED_NOT_LINKED
+  SKIPPED_DISABLED
+  BLOCKED_BY_TELEGRAM
+}
+
+model NotificationBroadcast {
+  id                   String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  idempotencyKey       String                      @unique @map("idempotency_key") @db.VarChar(120)
+  titleEn              String                      @map("title_en") @db.VarChar(160)
+  titleAr              String                      @map("title_ar") @db.VarChar(160)
+  bodyEn               String                      @map("body_en") @db.Text
+  bodyAr               String                      @map("body_ar") @db.Text
+  actionLabelEn        String?                     @map("action_label_en") @db.VarChar(64)
+  actionLabelAr        String?                     @map("action_label_ar") @db.VarChar(64)
+  actionUrl            String?                     @map("action_url") @db.Text
+  audienceType         NotificationAudienceType    @map("audience_type")
+  audienceCriteria     Json                        @default("{}") @map("audience_criteria")
+  inAppEnabled         Boolean                     @default(true) @map("in_app_enabled")
+  telegramEnabled      Boolean                     @default(true) @map("telegram_enabled")
+  status               NotificationBroadcastStatus @default(QUEUED)
+  totalRecipients      Int                         @default(0) @map("total_recipients")
+  inAppCreatedCount    Int                         @default(0) @map("in_app_created_count")
+  telegramQueuedCount  Int                         @default(0) @map("telegram_queued_count")
+  telegramSentCount    Int                         @default(0) @map("telegram_sent_count")
+  telegramFailedCount  Int                         @default(0) @map("telegram_failed_count")
+  telegramSkippedCount Int                         @default(0) @map("telegram_skipped_count")
+  createdById          String                      @map("created_by_id") @db.Uuid
+  createdAt            DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  queuedAt             DateTime                    @default(now()) @map("queued_at") @db.Timestamptz(3)
+  startedAt            DateTime?                   @map("started_at") @db.Timestamptz(3)
+  completedAt          DateTime?                   @map("completed_at") @db.Timestamptz(3)
+
+  createdBy          User                             @relation("NotificationBroadcastCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  recipients         NotificationBroadcastRecipient[]
+  inAppNotifications InAppNotification[]
+
+  @@index([status, createdAt])
+  @@index([createdById, createdAt])
+  @@map("notification_broadcasts")
+}
+
+model NotificationBroadcastRecipient {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  broadcastId           String                  @map("broadcast_id") @db.Uuid
+  userId                String                  @map("user_id") @db.Uuid
+  committeeId           String?                 @map("committee_id") @db.Uuid
+  committeeNameSnapshot String?                 @map("committee_name_snapshot") @db.VarChar(120)
+  preferredLocale       String                  @default("en") @map("preferred_locale") @db.VarChar(8)
+  inAppStatus           InAppDeliveryStatus     @default(CREATED) @map("in_app_status")
+  inAppReadAt           DateTime?               @map("in_app_read_at") @db.Timestamptz(3)
+  telegramStatus        BroadcastTelegramStatus @default(PENDING) @map("telegram_status")
+  telegramAttemptCount  Int                     @default(0) @map("telegram_attempt_count")
+  telegramSentAt        DateTime?               @map("telegram_sent_at") @db.Timestamptz(3)
+  lastTelegramAttemptAt DateTime?               @map("last_telegram_attempt_at") @db.Timestamptz(3)
+  safeFailureCode       String?                 @map("safe_failure_code") @db.VarChar(64)
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  broadcast         NotificationBroadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inAppNotification InAppNotification?
+
+  @@unique([broadcastId, userId])
+  @@index([broadcastId, telegramStatus])
+  @@index([userId, createdAt])
+  @@map("notification_broadcast_recipients")
+}
+
+model InAppNotification {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String    @map("user_id") @db.Uuid
+  broadcastId          String?   @map("broadcast_id") @db.Uuid
+  broadcastRecipientId String?   @unique @map("broadcast_recipient_id") @db.Uuid
+  category             String    @default("committeeAnnouncements") @db.VarChar(48)
+  titleEn              String    @map("title_en") @db.VarChar(160)
+  titleAr              String    @map("title_ar") @db.VarChar(160)
+  bodyEn               String    @map("body_en") @db.Text
+  bodyAr               String    @map("body_ar") @db.Text
+  actionLabelEn        String?   @map("action_label_en") @db.VarChar(64)
+  actionLabelAr        String?   @map("action_label_ar") @db.VarChar(64)
+  actionUrl            String?   @map("action_url") @db.Text
+  readAt               DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user               User                            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  broadcast          NotificationBroadcast?          @relation(fields: [broadcastId], references: [id], onDelete: SetNull)
+  broadcastRecipient NotificationBroadcastRecipient? @relation(fields: [broadcastRecipientId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt, createdAt])
+  @@index([broadcastId])
+  @@map("in_app_notifications")
+}
+
+enum TelegramTemplateLanguage {
+  AR
+  EN
+}
+
+enum TelegramTemplateCategory {
+  AUTHENTICATION
+  SECURITY
+  PASSWORD_RECOVERY
+  TASKS
+  EVENTS
+  COMPETITIONS
+  RECRUITMENT
+  MEMBERSHIP
+  LEADERSHIP
+  PERMISSIONS_AND_ACCESS
+  SYSTEM
+}
+
+model TelegramMessageTemplate {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  templateKey        String                   @unique @map("template_key") @db.VarChar(80)
+  eventKey           String                   @unique @map("event_key") @db.VarChar(80)
+  category           TelegramTemplateCategory
+  language           TelegramTemplateLanguage @default(AR)
+  title              String                   @db.VarChar(200)
+  body               String                   @db.Text
+  defaultTitle       String                   @map("default_title") @db.VarChar(200)
+  defaultBody        String                   @map("default_body") @db.Text
+  supportedVariables Json                     @default("[]") @map("supported_variables")
+  triggerModule      String                   @default("system") @map("trigger_module") @db.VarChar(48)
+  isEnabled          Boolean                  @default(true) @map("is_enabled")
+  isTriggerActive    Boolean                  @default(true) @map("is_trigger_active")
+  isSystemTemplate   Boolean                  @default(true) @map("is_system_template")
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([category, isEnabled])
+  @@map("telegram_message_templates")
+}
+
+model TelegramSecurityEvent {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventKey           String                   @map("event_key") @db.VarChar(80)
+  category           TelegramTemplateCategory
+  affectedUserId     String?                  @map("affected_user_id") @db.Uuid
+  actorUserId        String?                  @map("actor_user_id") @db.Uuid
+  ipAddress          String?                  @map("ip_address") @db.VarChar(64)
+  userAgent          String?                  @map("user_agent") @db.VarChar(512)
+  deviceSummary      String?                  @map("device_summary") @db.VarChar(120)
+  previousState      Json?                    @map("previous_state")
+  newState           Json?                    @map("new_state")
+  metadata           Json?
+  auditLogId         String?                  @map("audit_log_id") @db.Uuid
+  telegramDeliveryId String?                  @map("telegram_delivery_id") @db.Uuid
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([affectedUserId, createdAt])
+  @@index([eventKey, createdAt])
+  @@index([category, createdAt])
+  @@map("telegram_security_events")
+}
+
+model TelegramOidcState {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  state        String    @unique @db.VarChar(128)
+  nonce        String    @db.VarChar(128)
+  codeVerifier String    @map("code_verifier") @db.VarChar(128)
+  locale       String    @default("en") @db.VarChar(8)
+  nextPath     String    @default("/en/workspace") @map("next_path") @db.VarChar(256)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("telegram_oidc_states")
+}
+
+model RecruitmentMilestoneLog {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cycleId           String   @map("cycle_id") @db.Uuid
+  milestoneNumber   Int      @map("milestone_number")
+  totalApplications Int      @map("total_applications")
+  triggeredAt       DateTime @default(now()) @map("triggered_at") @db.Timestamptz(3)
+
+  @@unique([cycleId, milestoneNumber])
+  @@map("recruitment_milestone_logs")
 }
 
 // ============================================================================

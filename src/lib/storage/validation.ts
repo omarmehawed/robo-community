@@ -7,12 +7,14 @@ export type AllowedStorageModule =
   | "COMPETITION_RESULT_EVIDENCE"
   | "COMPETITION_STAGE_FILE"
   | "COMPETITION_COVER"
-  | "CMS_MEDIA";
+  | "CMS_MEDIA"
+  | "USER_AVATAR";
 
 export const PRIVATE_ONLY_MODULES: ReadonlySet<AllowedStorageModule> = new Set([
   "COMPETITION_SUBMISSION",
   "COMPETITION_RESULT_EVIDENCE",
   "COMPETITION_STAGE_FILE",
+  "USER_AVATAR",
 ]);
 
 export const ALLOWED_PRIVATE_MIME_TYPES: Record<string, string> = {

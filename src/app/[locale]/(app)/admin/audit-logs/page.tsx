@@ -133,9 +133,9 @@ export default async function AdminAuditLogsPage({ params, searchParams }: Audit
         />
       ) : (
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="max-h-[540px] overflow-x-auto overflow-y-auto">
             <table className="w-full border-collapse text-start text-sm">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="border-border bg-surface-secondary border-b text-xs uppercase">
                   <th className="text-muted-foreground px-4 py-3 font-semibold">
                     {copy.audit.colTime}

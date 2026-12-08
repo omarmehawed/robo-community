@@ -17,7 +17,7 @@ import {
   loadKeyringFromEnv,
   rotateEncryptedSecret,
 } from "@/lib/crypto/secret-box";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
 import { approvePasswordResetRequest } from "@/modules/auth-server";
@@ -31,87 +31,37 @@ import {
 } from "./bot-api.client";
 import { enqueueTelegramDelivery, processTelegramOutboxBatch } from "./outbox.service";
 import {
+  getActiveTelegramBotRuntimeConfig,
+  getOrCreateTelegramBotConfigRow,
+  getSafeTelegramBotConfigSummary,
+  requireTelegramSecretKeyring,
+  saveTelegramBotSetup,
+} from "./telegram-config.service";
+import {
   escapeTelegramHtml,
   SUPPORTED_TEMPLATE_VARIABLES,
   validateTemplateVariables,
 } from "./template-engine";
 
 function requireKeyring() {
-  const keyring = loadKeyringFromEnv();
-  if (!keyring) {
-    throw new AppError({
-      code: "EXTERNAL_SERVICE_ERROR",
-      httpStatus: 503,
-      message:
-        "SECRET_ENCRYPTION_KEY (32 bytes) is not configured in environment variables. Configure it before storing Telegram credentials.",
-      expose: true,
-    });
-  }
-  return keyring;
+  return requireTelegramSecretKeyring();
 }
 
 async function getOrCreateBotConfigRow() {
-  const prisma = getPrismaClient();
-  return prisma.telegramBotConfig.upsert({
-    where: { singletonKey: "DEFAULT" },
-    create: { singletonKey: "DEFAULT" },
-    update: {},
-  });
+  return getOrCreateTelegramBotConfigRow();
 }
 
 export async function saveTelegramCredentials(
   actor: AuthPrincipal,
-  input: { botToken?: string; webhookSecret?: string; integrationEnabled: boolean },
+  input: {
+    botToken?: string;
+    botDisplayName?: string;
+    webhookSecret?: string;
+    integrationEnabled: boolean;
+  },
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
-  assertPermission(actor, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
-
-  const keyring = requireKeyring();
-  const existing = await getOrCreateBotConfigRow();
-
-  const updateData: Record<string, unknown> = {
-    integrationEnabled: input.integrationEnabled,
-    updatedById: actor.userId,
-  };
-
-  if (input.botToken && input.botToken.trim().length > 0) {
-    const enc = encryptSecretWithKeyring(input.botToken.trim(), keyring);
-    updateData.encryptedBotToken = enc.ciphertext;
-    updateData.botTokenKeyVersion = enc.keyVersion;
-    updateData.maskedTokenHint = enc.maskedHint;
-    updateData.connectionStatus = "DISCONNECTED" as TelegramConnectionStatus;
-  }
-
-  if (input.webhookSecret && input.webhookSecret.trim().length > 0) {
-    const encSec = encryptSecretWithKeyring(input.webhookSecret.trim(), keyring);
-    updateData.encryptedWebhookSecret = encSec.ciphertext;
-    updateData.webhookSecretKeyVersion = encSec.keyVersion;
-    updateData.maskedWebhookHint = encSec.maskedHint;
-  }
-
-  const prisma = getPrismaClient();
-  const updated = await prisma.telegramBotConfig.update({
-    where: { id: existing.id },
-    data: updateData,
-  });
-
-  await recordAuditEvent({
-    actorUserId: actor.userId,
-    action: "TELEGRAM_CREDENTIALS_UPDATED",
-    targetType: "TelegramBotConfig",
-    targetId: updated.id,
-    result: AuditResult.SUCCESS,
-    ipAddress: meta.ipAddress ?? null,
-    userAgent: meta.userAgent ?? null,
-    metadata: {
-      replacedToken: Boolean(input.botToken?.trim()),
-      replacedWebhookSecret: Boolean(input.webhookSecret?.trim()),
-      integrationEnabled: updated.integrationEnabled,
-      keyVersion: keyring.activeVersion,
-    },
-  });
-
-  return updated;
+  return saveTelegramBotSetup(actor, input, meta);
 }
 
 export async function rotateStoredTelegramEncryption(
@@ -155,16 +105,15 @@ export async function testTelegramBotConnection(
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
 
-  const keyring = requireKeyring();
-  const config = await getOrCreateBotConfigRow();
-  if (!config.encryptedBotToken) {
+  requireKeyring();
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime) {
     throw new ValidationError("No Telegram Bot Token is configured yet.");
   }
 
-  const botToken = decryptSecretWithKeyring(config.encryptedBotToken, keyring);
   const [meRes, whRes] = await Promise.all([
-    getTelegramBotMe(botToken, config.apiBaseUrl),
-    getTelegramWebhookInfo(botToken, config.apiBaseUrl),
+    getTelegramBotMe(runtime.botToken, runtime.apiBaseUrl),
+    getTelegramWebhookInfo(runtime.botToken, runtime.apiBaseUrl),
   ]);
 
   const prisma = getPrismaClient();
@@ -183,7 +132,7 @@ export async function testTelegramBotConnection(
   }
 
   const updated = await prisma.telegramBotConfig.update({
-    where: { id: config.id },
+    where: { id: runtime.configId },
     data: {
       connectionStatus: nextStatus,
       lastHealthCheckAt: new Date(),
@@ -192,7 +141,7 @@ export async function testTelegramBotConnection(
         ? {
             botTelegramId: BigInt(meRes.result.id),
             botUsername: meRes.result.username ?? null,
-            botDisplayName: meRes.result.first_name,
+            ...(!runtime.botDisplayName ? { botDisplayName: meRes.result.first_name } : {}),
           }
         : {}),
       ...(whRes.ok && whRes.result ? { webhookUrl: whRes.result.url || null } : {}),
@@ -203,7 +152,7 @@ export async function testTelegramBotConnection(
     actorUserId: actor.userId,
     action: "TELEGRAM_HEALTH_CHECKED",
     targetType: "TelegramBotConfig",
-    targetId: config.id,
+    targetId: runtime.configId,
     result: meRes.ok ? AuditResult.SUCCESS : AuditResult.FAILURE,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
@@ -220,10 +169,13 @@ export async function configureTelegramWebhook(
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_WEBHOOK_MANAGE);
   const keyring = requireKeyring();
-  const config = await getOrCreateBotConfigRow();
-  if (!config.encryptedBotToken) throw new ValidationError("Configure a Bot Token first.");
+  const [config, runtime] = await Promise.all([
+    getOrCreateBotConfigRow(),
+    getActiveTelegramBotRuntimeConfig({ requireEnabled: false }),
+  ]);
+  if (!runtime) throw new ValidationError("Configure a Bot Token first.");
 
-  const botToken = decryptSecretWithKeyring(config.encryptedBotToken, keyring);
+  const botToken = runtime.botToken;
   const prisma = getPrismaClient();
 
   if (actionType === "REMOVE") {
@@ -330,25 +282,24 @@ export async function sendAdminTestMessage(
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_TEST_SEND);
 
-  const keyring = requireKeyring();
+  requireKeyring();
   const prisma = getPrismaClient();
-  const [config, dest] = await Promise.all([
-    getOrCreateBotConfigRow(),
+  const [runtime, dest] = await Promise.all([
+    getActiveTelegramBotRuntimeConfig({ requireEnabled: false }),
     prisma.telegramDestination.findUnique({ where: { id: input.destinationId } }),
   ]);
 
-  if (!config.encryptedBotToken) throw new ValidationError("Telegram Bot Token is not configured.");
+  if (!runtime) throw new ValidationError("Telegram Bot Token is not configured.");
   if (!dest || !dest.isVerified || !dest.isEnabled) {
     throw new ValidationError("Select an enabled and verified Telegram destination.");
   }
 
-  const botToken = decryptSecretWithKeyring(config.encryptedBotToken, keyring);
   const safeHtml = escapeTelegramHtml(input.message.trim());
   const apiRes = await sendTelegramMessage(
-    botToken,
+    runtime.botToken,
     dest.telegramChatId,
     safeHtml,
-    config.apiBaseUrl,
+    runtime.apiBaseUrl,
   );
 
   await prisma.telegramDelivery.create({
@@ -724,21 +675,25 @@ export async function deliverRecoveryLinkViaTelegram(
     throw new ValidationError("This user does not have a verified linked Telegram account.");
   }
 
-  const keyring = requireKeyring();
-  const config = await getOrCreateBotConfigRow();
-  if (!config.encryptedBotToken) throw new ValidationError("Telegram Bot is not configured.");
+  requireKeyring();
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime) throw new ValidationError("Telegram Bot is not configured.");
 
   const { rawToken } = await approvePasswordResetRequest(actor, requestId, meta);
   const env = getServerEnv();
   const resetUrl = `${env.APP_URL.replace(/\/$/, "")}/${locale}/reset-password?token=${encodeURIComponent(rawToken)}`;
-  const botToken = decryptSecretWithKeyring(config.encryptedBotToken, keyring);
 
   const msg =
     locale === "ar"
       ? `رابط إعادة تعيين كلمة المرور الخاص بك في ROBO (صالح لمدة 30 دقيقة ولمرة واحدة فقط):\n${escapeTelegramHtml(resetUrl)}`
       : `Your single-use ROBO password reset link (expires in 30 minutes):\n${escapeTelegramHtml(resetUrl)}`;
 
-  const apiRes = await sendTelegramMessage(botToken, link.telegramChatId, msg, config.apiBaseUrl);
+  const apiRes = await sendTelegramMessage(
+    runtime.botToken,
+    link.telegramChatId,
+    msg,
+    runtime.apiBaseUrl,
+  );
 
   // Store strictly redacted snapshot — raw token never touches delivery logs!
   await prisma.telegramDelivery.create({
@@ -813,8 +768,8 @@ export async function getAdminTelegramDashboardData(actor: AuthPrincipal) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_CONFIG_VIEW);
 
   const prisma = getPrismaClient();
-  const [config, destinations, templates, deliveries, linkedCount] = await Promise.all([
-    getOrCreateBotConfigRow(),
+  const [configSummary, destinations, templates, deliveries, linkedCount] = await Promise.all([
+    getSafeTelegramBotConfigSummary(),
     prisma.telegramDestination.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.messageTemplate.findMany({ orderBy: { updatedAt: "desc" } }),
     prisma.telegramDelivery.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
@@ -827,22 +782,7 @@ export async function getAdminTelegramDashboardData(actor: AuthPrincipal) {
     encryptionReady: keyring !== null,
     activeKeyVersion: keyring?.activeVersion ?? null,
     // NEVER return encryptedBotToken or encryptedWebhookSecret to presentation layer!
-    configSummary: {
-      id: config.id,
-      hasBotToken: Boolean(config.encryptedBotToken),
-      botTokenKeyVersion: config.botTokenKeyVersion,
-      maskedTokenHint: config.maskedTokenHint,
-      botUsername: config.botUsername,
-      botDisplayName: config.botDisplayName,
-      integrationEnabled: config.integrationEnabled,
-      webhookUrl: config.webhookUrl,
-      hasWebhookSecret: Boolean(config.encryptedWebhookSecret),
-      maskedWebhookHint: config.maskedWebhookHint,
-      connectionStatus: config.connectionStatus,
-      lastHealthCheckAt: config.lastHealthCheckAt,
-      lastHealthError: config.lastHealthError,
-      lastWebhookUpdateAt: config.lastWebhookUpdateAt,
-    },
+    configSummary,
     stats: {
       destinations: destinations.length,
       linkedMembers: linkedCount,

@@ -1,12 +1,27 @@
 "use client";
 
-import { Send } from "lucide-react";
-import { useActionState } from "react";
+import { Eye, EyeOff, ImagePlus, Send, Trash2, Unplug } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useActionState, useRef, useState } from "react";
 import { FormDialog, FormDialogFooter, useFormDialogSuccess } from "@/components/shared";
-import { Alert, Button, Input, Label } from "@/components/ui";
+import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+} from "@/components/ui";
 import { type Locale } from "@/i18n";
 import {
   configureWebhookAction,
+  disconnectTelegramBotAction,
   registerDestinationAction,
   retryDeliveryAction,
   rotateTelegramKeyAction,
@@ -25,75 +40,360 @@ export function BotCredentialsForm({
   locale,
   hasBotToken,
   maskedTokenHint,
+  botUsername,
+  botDisplayName,
+  botLogoFileId,
   integrationEnabled,
 }: {
   locale: Locale;
   hasBotToken: boolean;
   maskedTokenHint: string | null;
+  botUsername: string | null;
+  botDisplayName: string | null;
+  botLogoFileId: string | null;
   integrationEnabled: boolean;
 }) {
   const isAr = locale === "ar";
+  const router = useRouter();
   const [state, action, pending] = useActionState(saveTelegramCredentialsAction, INITIAL);
+  const [disconnectState, disconnectAction, disconnecting] = useActionState(
+    disconnectTelegramBotAction,
+    INITIAL,
+  );
+  const [showToken, setShowToken] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(
+    botLogoFileId ? `/api/files/${botLogoFileId}` : null,
+  );
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
+  async function handleLogoUpload(file: File) {
+    setLogoError(null);
+    setLogoUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/telegram/logo", { method: "POST", body: fd });
+      const body = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok) {
+        setLogoError(body.error ?? "Failed to upload bot logo.");
+      } else if (body.url) {
+        setLogoUrl(body.url);
+        router.refresh();
+      }
+    } catch {
+      setLogoError("Network error while uploading bot logo.");
+    } finally {
+      setLogoUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  async function handleLogoRemove() {
+    setLogoError(null);
+    setLogoUploading(true);
+    try {
+      const res = await fetch("/api/admin/telegram/logo", { method: "DELETE" });
+      if (!res.ok) {
+        setLogoError("Failed to remove bot logo.");
+      } else {
+        setLogoUrl(null);
+        router.refresh();
+      }
+    } catch {
+      setLogoError("Network error while removing bot logo.");
+    } finally {
+      setLogoUploading(false);
+    }
+  }
 
   return (
-    <form action={action} className="grid gap-3 md:grid-cols-2">
-      <input type="hidden" name="locale" value={locale} />
-      {state.status === "error" && state.message ? (
-        <div className="md:col-span-2">
-          <Alert variant="danger">{state.message}</Alert>
+    <div className="space-y-5">
+      {/* Bot Logo Branding Row */}
+      <div className="border-border-subtle bg-surface-muted/40 flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
+        <div className="flex items-center gap-3.5">
+          <Avatar
+            alt={botDisplayName || "ROBO Telegram Bot"}
+            fallback="RB"
+            {...(logoUrl ? { src: logoUrl } : {})}
+            size="lg"
+          />
+          <div>
+            <p className="text-brand-primary text-sm font-semibold">
+              {isAr ? "شعار البوت / المجتمع" : "Bot / Community Logo"}
+            </p>
+            <p className="text-text-muted text-xs">
+              {isAr
+                ? "JPG أو PNG أو WebP بحد أقصى 2 ميجابايت — محفوظ عبر تخزين الملفات الآمن."
+                : "JPG, PNG, or WebP up to 2 MB — stored via ROBO secure file storage."}
+            </p>
+          </div>
         </div>
+        <div className="flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleLogoUpload(file);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={logoUploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImagePlus className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {logoUploading
+              ? isAr
+                ? "جارٍ الرفع..."
+                : "Uploading..."
+              : isAr
+                ? "رفع شعار"
+                : "Upload Logo"}
+          </Button>
+          {logoUrl ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={logoUploading}
+              onClick={() => void handleLogoRemove()}
+            >
+              <Trash2 className="me-1 h-3.5 w-3.5" aria-hidden="true" />
+              {isAr ? "إزالة" : "Remove"}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {logoError ? <Alert variant="danger">{logoError}</Alert> : null}
+
+      {disconnectState.status !== "idle" && disconnectState.message ? (
+        <Alert variant={disconnectState.status === "success" ? "success" : "danger"}>
+          {disconnectState.message}
+        </Alert>
       ) : null}
-      {state.status === "success" ? (
-        <div className="md:col-span-2">
-          <Alert variant="success">
+
+      <form action={action} className="grid gap-4 md:grid-cols-2">
+        <input type="hidden" name="locale" value={locale} />
+        {state.status === "error" && state.message ? (
+          <div className="md:col-span-2">
+            <Alert variant="danger">{state.message}</Alert>
+          </div>
+        ) : null}
+        {state.status === "success" ? (
+          <div className="md:col-span-2">
+            <Alert variant="success">
+              {state.message ??
+                (isAr
+                  ? "تم حفظ الإعدادات المشفّرة بنجاح (AES-256-GCM)."
+                  : "Encrypted Telegram configuration saved securely (AES-256-GCM).")}
+            </Alert>
+          </div>
+        ) : null}
+
+        {/* Bot Token with Show/Hide toggle */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="telegram-bot-token"
+              className="text-brand-primary block text-xs font-semibold"
+            >
+              {isAr ? "رمز بوت تيليجرام (Bot Token)" : "Telegram Bot Token"}
+            </label>
+            {hasBotToken ? (
+              <Badge variant="success" className="font-mono text-[11px]">
+                {isAr
+                  ? `مضبوط: ${maskedTokenHint ?? "••••"}`
+                  : `Configured: ${maskedTokenHint ?? "••••"}`}
+              </Badge>
+            ) : (
+              <Badge variant="neutral">{isAr ? "غير مضبوط" : "Not configured"}</Badge>
+            )}
+          </div>
+          <div className="relative">
+            <Input
+              id="telegram-bot-token"
+              name="botToken"
+              type={showToken ? "text" : "password"}
+              autoComplete="new-password"
+              className="pe-10"
+              placeholder={
+                hasBotToken
+                  ? isAr
+                    ? "اتركه فارغاً للإبقاء على الرمز المحفوظ، أو أدخل رمزاً جديداً"
+                    : "Leave blank to keep saved token, or paste a new token"
+                  : "123456789:AA..."
+              }
+            />
+            <button
+              type="button"
+              onClick={() => setShowToken((v) => !v)}
+              aria-label={
+                showToken
+                  ? isAr
+                    ? "إخفاء الرمز"
+                    : "Hide token"
+                  : isAr
+                    ? "إظهار الرمز"
+                    : "Show token"
+              }
+              className="text-text-muted hover:text-brand-primary absolute end-2.5 top-1/2 -translate-y-1/2 p-1"
+            >
+              {showToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          <p className="text-text-muted text-[11px]">
             {isAr
-              ? "تم حفظ الإعدادات المشفّرة بنجاح (AES-256-GCM)."
-              : "Encrypted Telegram configuration saved securely (AES-256-GCM)."}
-          </Alert>
+              ? "يُشفّر على الخادم (AES-256-GCM) ويُتحقق منه عبر getMe ولا يُعرض كاملاً بعد الحفظ."
+              : "Encrypted at rest (AES-256-GCM), verified live via getMe, and never displayed again after saving."}
+          </p>
         </div>
-      ) : null}
 
-      <div>
-        <label className="text-brand-primary mb-1 block text-xs font-semibold">
-          {hasBotToken
-            ? isAr
-              ? `استبدال رمز البوت (الحالي: ${maskedTokenHint ?? "••••"})`
-              : `Replace Bot Token (Configured: ${maskedTokenHint ?? "••••"})`
-            : isAr
-              ? "رمز بوت تيليجرام (يُشفّر على الخادم فقط)"
-              : "Telegram Bot Token (Encrypted Server-Side)"}
+        {/* Bot Username — Read-only verified from Telegram getMe */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="telegram-bot-username"
+            className="text-brand-primary block text-xs font-semibold"
+          >
+            {isAr ? "اسم مستخدم البوت (موثّق من تيليجرام)" : "Bot Username (Verified via getMe)"}
+          </label>
+          <Input
+            id="telegram-bot-username"
+            type="text"
+            readOnly
+            disabled
+            value={
+              botUsername
+                ? `@${botUsername}`
+                : isAr
+                  ? "يُجلب تلقائياً بعد حفظ الرمز"
+                  : "Auto-fetched after saving valid token"
+            }
+            className="bg-surface-muted/60 font-mono"
+          />
+          <p className="text-text-muted text-[11px]">
+            {isAr
+              ? "يُجلب تلقائياً من Telegram Bot API ولا يمكن تعديله يدوياً."
+              : "Retrieved authoritatively from Telegram's getMe API; frontend overrides are not accepted."}
+          </p>
+        </div>
+
+        {/* Bot Display Name */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="telegram-bot-display-name"
+            className="text-brand-primary block text-xs font-semibold"
+          >
+            {isAr ? "اسم العرض للبوت" : "Bot Display Name"}
+          </label>
+          <Input
+            id="telegram-bot-display-name"
+            name="botDisplayName"
+            type="text"
+            defaultValue={botDisplayName ?? ""}
+            placeholder={isAr ? "مثال: ROBO Community Bot" : "e.g., ROBO Community Bot"}
+          />
+        </div>
+
+        {/* Optional Webhook Secret */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="telegram-webhook-secret"
+            className="text-brand-primary block text-xs font-semibold"
+          >
+            {isAr ? "سر Webhook (اختياري للاستبدال)" : "Webhook Secret (Optional Replacement)"}
+          </label>
+          <Input
+            id="telegram-webhook-secret"
+            name="webhookSecret"
+            type="password"
+            autoComplete="new-password"
+            placeholder={
+              isAr
+                ? "اتركه فارغاً للاحتفاظ أو التوليد التلقائي"
+                : "Leave blank to keep/auto-generate"
+            }
+          />
+        </div>
+
+        <label className="flex items-center gap-2 text-xs md:col-span-2">
+          <input type="checkbox" name="integrationEnabled" defaultChecked={integrationEnabled} />
+          {isAr ? "تفعيل تكامل إرسال تيليجرام" : "Enable Telegram integration dispatch"}
         </label>
-        <Input
-          name="botToken"
-          type="password"
-          autoComplete="new-password"
-          placeholder={hasBotToken ? "Leave blank to keep existing token" : "123456789:AA..."}
-        />
-      </div>
 
-      <div>
-        <label className="text-brand-primary mb-1 block text-xs font-semibold">
-          {isAr ? "سر Webhook (اختياري للاستبدال)" : "Webhook Secret (Optional Replacement)"}
-        </label>
-        <Input
-          name="webhookSecret"
-          type="password"
-          autoComplete="new-password"
-          placeholder="Leave blank to keep/auto-generate"
-        />
-      </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 md:col-span-2">
+          <Button type="submit" variant="primary" size="sm" disabled={pending}>
+            {pending
+              ? isAr
+                ? "جارٍ التحقق والحفظ..."
+                : "Validating & Saving..."
+              : hasBotToken
+                ? isAr
+                  ? "حفظ الإعدادات / تحديث الرمز"
+                  : "Save Configuration / Update Token"
+                : isAr
+                  ? "حفظ وتفعيل البوت"
+                  : "Save Configuration"}
+          </Button>
 
-      <label className="flex items-center gap-2 text-xs md:col-span-2">
-        <input type="checkbox" name="integrationEnabled" defaultChecked={integrationEnabled} />
-        {isAr ? "تفعيل تكامل إرسال تيليجرام" : "Enable Telegram integration dispatch"}
-      </label>
+          {hasBotToken ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => setDisconnectOpen(true)}
+            >
+              <Unplug className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
+              {isAr ? "فصل البوت" : "Disconnect Bot"}
+            </Button>
+          ) : null}
+        </div>
+      </form>
 
-      <div className="md:col-span-2">
-        <Button type="submit" variant="primary" size="sm" disabled={pending}>
-          {isAr ? "حفظ الإعدادات المشفّرة" : "Save Encrypted Configuration"}
-        </Button>
-      </div>
-    </form>
+      <Dialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{isAr ? "تأكيد فصل بوت تيليجرام" : "Disconnect Telegram Bot"}</DialogTitle>
+            <DialogDescription>
+              {isAr
+                ? "سيتم إزالة رمز البوت المشفّر وتعطيل الإرسال مؤقتاً، مع الاحتفاظ الكامل بجميع قوالب الرسائل والحسابات المرتبطة وسجلات التسليم."
+                : "This removes the encrypted bot token and pauses Telegram dispatch. All message templates, linked accounts, and delivery logs are safely preserved."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            action={async (fd) => {
+              await disconnectAction(fd);
+              setDisconnectOpen(false);
+            }}
+          >
+            <input type="hidden" name="locale" value={locale} />
+            <DialogFooter className="mt-4">
+              <Button type="button" variant="outline" onClick={() => setDisconnectOpen(false)}>
+                {isAr ? "إلغاء" : "Cancel"}
+              </Button>
+              <Button type="submit" variant="destructive" disabled={disconnecting}>
+                {disconnecting
+                  ? isAr
+                    ? "جارٍ الفصل..."
+                    : "Disconnecting..."
+                  : isAr
+                    ? "تأكيد فصل البوت"
+                    : "Confirm Disconnect"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 

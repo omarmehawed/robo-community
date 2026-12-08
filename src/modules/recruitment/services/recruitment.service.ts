@@ -20,6 +20,7 @@ import {
   resolveQueryScope,
   type AuthPrincipal,
 } from "@/modules/rbac";
+import { checkAndTriggerRecruitmentMilestone } from "@/modules/telegram-server";
 
 const ACTIVATION_TOKEN_TTL_MS = 48 * 60 * 60 * 1000;
 
@@ -144,6 +145,8 @@ export async function submitPublicApplication(
     userAgent: meta.userAgent ?? null,
     metadata: { cycleId: cycle.id, preferredCommitteeId: data.preferredCommitteeId },
   });
+
+  await checkAndTriggerRecruitmentMilestone(cycle.id, cycle.titleAr || cycle.titleEn);
 
   return created;
 }

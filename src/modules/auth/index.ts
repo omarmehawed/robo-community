@@ -10,6 +10,7 @@ export {
 export {
   activateAccountSchema,
   changePasswordSchema,
+  emailSchema,
   forgotPasswordSchema,
   loginSchema,
   opaqueTokenSchema,

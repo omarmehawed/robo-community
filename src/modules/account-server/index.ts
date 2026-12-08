@@ -1,0 +1,17 @@
+export {
+  deactivateOwnAccount,
+  exportOwnDataJson,
+  getOwnAccountSettings,
+  getOwnInAppNotificationFeed,
+  removeOwnAvatarFile,
+  revokeAllOtherOwnSessions,
+  revokeAllOwnSessionsIncludingCurrent,
+  revokeOwnSession,
+  setOwnAvatarFile,
+  updateOwnPreferences,
+  updateOwnProfile,
+  type AccountRequestMeta,
+  type InAppNotificationFeedItem,
+  type OwnAccountSettingsData,
+  type OwnSessionSummary,
+} from "../account/services/account.service";

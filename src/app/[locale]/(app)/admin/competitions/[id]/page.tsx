@@ -327,8 +327,8 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>
             {isAr
-              ? "النتائج والجوائز وربط نقاط المرحلة 8"
-              : "Results, Awards & Phase 8 Points / Achievements"}
+              ? "النتائج والجوائز وربط النقاط والإنجازات"
+              : "Results, Awards, Points & Achievements"}
           </CardTitle>
           {canManageResults ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -362,7 +362,7 @@ export default async function AdminCompetitionDetailPage({ params }: PageProps) 
                   </div>
                   <div className="text-muted-foreground text-xs">
                     {r.approvalStatus} · {r.isPublic ? "Public" : "Private"}
-                    {r.achievementId ? " · Linked to Phase 8 Achievement" : ""}
+                    {r.achievementId ? " · Linked to Achievement" : ""}
                   </div>
                 </div>
                 {canApproveResults && r.approvalStatus === "PENDING" ? (

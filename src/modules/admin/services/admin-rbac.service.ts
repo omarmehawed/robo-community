@@ -2,6 +2,7 @@ import "server-only";
 import {
   AccountStatus,
   AuditResult,
+  NotificationCategory,
   type PermissionOverrideEffect,
   type PermissionScope,
   SystemRole,
@@ -10,6 +11,7 @@ import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { buildPaginationMeta, normalizePagination } from "@/lib/pagination";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
+import { dispatchSystemTelegramEvent } from "@/modules/telegram-server";
 import {
   assertValidExternalOverride,
   assertValidFunctionalRolePermission,
@@ -45,6 +47,8 @@ export interface FunctionalRoleSummary {
   requiresCommittee: boolean;
   isSingleOccupant: boolean;
   assignedUserCount: number;
+  createdAt: Date;
+  updatedAt: Date;
   permissions: FunctionalRolePermissionEntry[];
 }
 
@@ -111,6 +115,8 @@ export async function listFunctionalRolesAndPermissions(
       requiresCommittee: role.requiresCommittee,
       isSingleOccupant: role.isSingleOccupant,
       assignedUserCount: role._count.assignments,
+      createdAt: role.createdAt,
+      updatedAt: role.updatedAt,
       permissions: role.permissions.map((rp) => ({
         permissionId: rp.permission.id,
         permissionKey: rp.permission.key,
@@ -135,6 +141,68 @@ export async function listFunctionalRolesAndPermissions(
       allowExternalOverride: p.allowExternalOverride,
       isOperational: p.isOperational,
     })),
+  };
+}
+
+export async function updateFunctionalRoleMetadata(
+  actor: AuthPrincipal,
+  input: {
+    functionalRoleId: string;
+    descriptionEn: string;
+    descriptionAr: string;
+  },
+  meta: RequestMeta,
+): Promise<{ id: string; key: FunctionalRoleValue; descriptionEn: string; descriptionAr: string }> {
+  requireSuperAdmin(actor);
+
+  const descriptionEn = input.descriptionEn.trim();
+  const descriptionAr = input.descriptionAr.trim();
+
+  if (descriptionEn.length < 4 || descriptionEn.length > 500) {
+    throw new ValidationError("English description must be between 4 and 500 characters.");
+  }
+  if (descriptionAr.length < 4 || descriptionAr.length > 500) {
+    throw new ValidationError("Arabic description must be between 4 and 500 characters.");
+  }
+
+  const prisma = getPrismaClient();
+  const existing = await prisma.functionalRole.findUnique({
+    where: { id: input.functionalRoleId },
+    select: { id: true, key: true, descriptionEn: true, descriptionAr: true },
+  });
+
+  if (!existing) {
+    throw new NotFoundError("Functional Role not found.");
+  }
+
+  const updated = await prisma.functionalRole.update({
+    where: { id: existing.id },
+    data: { descriptionEn, descriptionAr },
+    select: { id: true, key: true, descriptionEn: true, descriptionAr: true },
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.userId,
+    action: "RBAC_FUNCTIONAL_ROLE_DESCRIPTION_UPDATED",
+    targetType: "FunctionalRole",
+    targetId: existing.key,
+    result: AuditResult.SUCCESS,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    metadata: {
+      roleKey: existing.key,
+      previousDescriptionEn: existing.descriptionEn,
+      previousDescriptionAr: existing.descriptionAr,
+      newDescriptionEn: descriptionEn,
+      newDescriptionAr: descriptionAr,
+    },
+  });
+
+  return {
+    id: updated.id,
+    key: updated.key as FunctionalRoleValue,
+    descriptionEn: updated.descriptionEn,
+    descriptionAr: updated.descriptionAr,
   };
 }
 
@@ -607,7 +675,10 @@ export async function createUserPermissionOverride(
 
   const prisma = getPrismaClient();
   const [targetUser, permission] = await Promise.all([
-    prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, systemRole: true } }),
+    prisma.user.findUnique({
+      where: { id: input.userId },
+      select: { id: true, displayName: true, systemRole: true },
+    }),
     prisma.permission.findUnique({ where: { id: input.permissionId } }),
   ]);
 
@@ -692,6 +763,43 @@ export async function createUserPermissionOverride(
     },
   });
 
+  const superAdmins = await prisma.user.findMany({
+    where: { status: AccountStatus.ACTIVE, systemRole: SystemRole.SUPER_ADMIN },
+    select: { id: true },
+  });
+  const isGrant = input.effect === "GRANT";
+  await dispatchSystemTelegramEvent({
+    templateKey: isGrant
+      ? "SECURITY_EXTERNAL_PERMISSION_GRANTED"
+      : "SECURITY_EXTERNAL_PERMISSION_DENIED",
+    eventKey: isGrant
+      ? "security.external_permission.granted"
+      : "security.external_permission.denied",
+    category: "PERMISSIONS_AND_ACCESS",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: Array.from(new Set([targetUser.id, ...superAdmins.map((u) => u.id)])),
+    affectedUserId: targetUser.id,
+    actorUserId: actor.userId,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    recordSecurityEvent: true,
+    newState: {
+      permissionKey: permission.key,
+      effect: input.effect,
+      scope: input.scope,
+      committeeId,
+    },
+    variables: {
+      actor_name: actor.displayName,
+      target_user_name: targetUser.displayName,
+      permission_name: permission.key,
+      permission_module: permission.module,
+      override_type: input.effect,
+      scope: input.scope,
+      timestamp: new Date().toISOString(),
+    },
+  });
+
   return created;
 }
 
@@ -705,7 +813,10 @@ export async function revokeUserPermissionOverride(
   const prisma = getPrismaClient();
   const existing = await prisma.userPermissionOverride.findUnique({
     where: { id: input.overrideId },
-    include: { permission: { select: { key: true } } },
+    include: {
+      permission: { select: { key: true, module: true } },
+      user: { select: { id: true, displayName: true } },
+    },
   });
 
   if (!existing) throw new NotFoundError("External Permission override not found.");
@@ -737,6 +848,35 @@ export async function revokeUserPermissionOverride(
     },
   });
 
+  const superAdmins = await prisma.user.findMany({
+    where: { status: AccountStatus.ACTIVE, systemRole: SystemRole.SUPER_ADMIN },
+    select: { id: true },
+  });
+  await dispatchSystemTelegramEvent({
+    templateKey: "SECURITY_EXTERNAL_PERMISSION_REVOKED",
+    eventKey: "security.external_permission.revoked",
+    category: "PERMISSIONS_AND_ACCESS",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: Array.from(new Set([existing.userId, ...superAdmins.map((u) => u.id)])),
+    affectedUserId: existing.userId,
+    actorUserId: actor.userId,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    recordSecurityEvent: true,
+    previousState: {
+      permissionKey: existing.permission.key,
+      effect: existing.effect,
+      scope: existing.scope,
+    },
+    variables: {
+      actor_name: actor.displayName,
+      target_user_name: existing.user.displayName,
+      permission_name: existing.permission.key,
+      permission_module: existing.permission.module,
+      timestamp: new Date().toISOString(),
+    },
+  });
+
   return updated;
 }
 
@@ -750,7 +890,7 @@ export async function changeUserSystemRole(
   const prisma = getPrismaClient();
   const target = await prisma.user.findUnique({
     where: { id: input.targetUserId },
-    select: { id: true, username: true, systemRole: true, status: true },
+    select: { id: true, username: true, displayName: true, systemRole: true, status: true },
   });
 
   if (!target) throw new NotFoundError("Target user not found.");
@@ -783,6 +923,32 @@ export async function changeUserSystemRole(
       previousValue: { systemRole: target.systemRole },
       newValue: { systemRole: input.newSystemRole },
       reason: input.reason?.trim() || null,
+    },
+  });
+
+  const superAdmins = await prisma.user.findMany({
+    where: { status: AccountStatus.ACTIVE, systemRole: SystemRole.SUPER_ADMIN },
+    select: { id: true },
+  });
+  await dispatchSystemTelegramEvent({
+    templateKey: "SECURITY_SYSTEM_ROLE_CHANGED",
+    eventKey: "security.system_role.changed",
+    category: "PERMISSIONS_AND_ACCESS",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: Array.from(new Set([target.id, ...superAdmins.map((u) => u.id)])),
+    affectedUserId: target.id,
+    actorUserId: actor.userId,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    recordSecurityEvent: true,
+    previousState: { systemRole: target.systemRole },
+    newState: { systemRole: input.newSystemRole },
+    variables: {
+      actor_name: actor.displayName,
+      target_user_name: target.displayName,
+      old_role: target.systemRole,
+      new_role: input.newSystemRole,
+      timestamp: new Date().toISOString(),
     },
   });
 

@@ -5,12 +5,33 @@ import { getServerEnv } from "@/config/env.server";
 import { PrismaClient } from "@/generated/prisma/client";
 import { DatabaseError } from "@/lib/errors";
 
+const PRISMA_SCHEMA_REV = "0020";
+
 interface GlobalPrismaStore {
   prisma?: PrismaClient;
+  prismaSchemaRev?: string;
   pgPool?: Pool;
 }
 
 const globalForPrisma = globalThis as unknown as GlobalPrismaStore;
+
+function normalizePgConnectionString(connectionString: string): string {
+  try {
+    const parsed = new URL(connectionString);
+    const sslmode = parsed.searchParams.get("sslmode");
+    const hasLibpqCompat = parsed.searchParams.has("uselibpqcompat");
+    if (
+      !hasLibpqCompat &&
+      (sslmode === "require" || sslmode === "prefer" || sslmode === "verify-ca")
+    ) {
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+  } catch {
+    // Non-URL connection string — pass through unchanged
+  }
+  return connectionString;
+}
 
 function createPgPool(connectionString: string): Pool {
   // Serverless-friendly pool limits: keep per-isolate connections conservative
@@ -18,7 +39,7 @@ function createPgPool(connectionString: string): Pool {
   const isProduction = process.env.NODE_ENV === "production";
 
   return new Pool({
-    connectionString,
+    connectionString: normalizePgConnectionString(connectionString),
     max: isProduction ? 5 : 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
@@ -44,8 +65,9 @@ function createPrismaClient(connectionString?: string): PrismaClient {
  * Reused across hot reloads in development and warm serverless invocations in production.
  */
 export function getPrismaClient(): PrismaClient {
-  if (!globalForPrisma.prisma) {
+  if (!globalForPrisma.prisma || globalForPrisma.prismaSchemaRev !== PRISMA_SCHEMA_REV) {
     globalForPrisma.prisma = createPrismaClient();
+    globalForPrisma.prismaSchemaRev = PRISMA_SCHEMA_REV;
   }
   return globalForPrisma.prisma;
 }

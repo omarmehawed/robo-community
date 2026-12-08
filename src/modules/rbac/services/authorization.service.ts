@@ -62,6 +62,8 @@ export interface AuthPrincipal {
   memberId: string | null;
   activeCommitteeId: string | null;
   activeCommitteeCode?: string | null;
+  activeCommitteeNameEn?: string | null;
+  activeCommitteeNameAr?: string | null;
   effectiveGrants: readonly ResolvedPermissionGrant[];
   permissions: readonly PermissionKey[];
 }

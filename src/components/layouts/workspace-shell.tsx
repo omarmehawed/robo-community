@@ -7,10 +7,9 @@ import {
   CheckSquare,
   ExternalLink,
   FolderKanban,
-  KeyRound,
   LayoutDashboard,
-  LogOut,
   Menu,
+  Settings,
   Shield,
   Trophy,
   X,
@@ -20,11 +19,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { LanguageSwitcher } from "@/components/public";
-import { Badge, Button } from "@/components/ui";
+import { SidebarUserCard, TopbarAvatarMenu, TopbarNotificationsMenu } from "@/components/shared";
 import { type AuthCopy } from "@/content/auth/copy";
 import { type Locale } from "@/i18n";
 import { cn } from "@/lib/utilities";
-import { logoutAction } from "@/modules/auth";
 
 export interface WorkspaceShellProps {
   locale: Locale;
@@ -32,6 +30,10 @@ export interface WorkspaceShellProps {
   user: {
     displayName: string;
     username: string;
+    avatarFileId?: string | null | undefined;
+    systemRole?: string | null | undefined;
+    functionalRole?: string | null | undefined;
+    committeeName?: string | null | undefined;
     roles: readonly string[];
   };
   access: {
@@ -47,6 +49,7 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isAr = locale === "ar";
+  void copy;
 
   const isActive = (href: string) =>
     href === `/${locale}/workspace`
@@ -87,9 +90,9 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
   ].filter((item) => item.visible);
 
   const renderNavContent = (onNavigate?: () => void) => (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Brand Header */}
-      <div className="border-brand-accent/25 flex items-center justify-between border-b px-4 py-4">
+      <div className="border-brand-accent/25 flex shrink-0 items-center justify-between border-b px-4 py-4">
         <Link
           href={`/${locale}/workspace`}
           onClick={() => onNavigate?.()}
@@ -121,10 +124,10 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
         ) : null}
       </div>
 
-      {/* Workspace Navigation */}
+      {/* Independently Scrollable Workspace Navigation */}
       <nav
         aria-label={isAr ? "تنقل مساحة العضو" : "Workspace navigation"}
-        className="flex-1 space-y-1 overflow-y-auto px-3 py-4 text-start"
+        className="sidebar-scroll flex-1 space-y-1 overflow-y-auto px-3 py-4 text-start"
       >
         <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
           {isAr ? "مساحة العمل" : "My Workspace"}
@@ -150,6 +153,46 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
             </Link>
           );
         })}
+
+        {/* Account Settings, Admin Control & Public Website moved up into sidebar */}
+        <div className="border-brand-accent/20 mt-4 space-y-1 border-t pt-4">
+          <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
+            {isAr ? "الحساب والتنقل" : "Account & Navigation"}
+          </p>
+          <Link
+            href={`/${locale}/settings`}
+            onClick={() => onNavigate?.()}
+            aria-current={isActive(`/${locale}/settings`) ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+              isActive(`/${locale}/settings`)
+                ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
+                : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
+            )}
+          >
+            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{isAr ? "إعدادات الحساب" : "Account Settings"}</span>
+          </Link>
+          {access.canAccessAdmin ? (
+            <Link
+              href={`/${locale}/admin`}
+              onClick={() => onNavigate?.()}
+              className="text-brand-accent hover:bg-brand-secondary/70 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+            >
+              <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{isAr ? "لوحة التحكم" : "Admin Control"}</span>
+            </Link>
+          ) : null}
+          <Link
+            href={`/${locale}`}
+            onClick={() => onNavigate?.()}
+            className="text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{isAr ? "الموقع العام" : "Public Website"}</span>
+          </Link>
+        </div>
+
         {/* Coming Soon (Non-Interactive) */}
         <div className="flex flex-col gap-0.5 pt-3">
           <span className="text-text-inverse/40 flex cursor-not-allowed items-center justify-between gap-2.5 px-2.5 py-1.5 text-sm">
@@ -173,42 +216,23 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
         </div>
       </nav>
 
-      {/* Footer Links */}
-      <div className="border-brand-accent/25 flex flex-col gap-1 border-t p-3 text-sm">
-        <Link
-          href={`/${locale}/account/security`}
-          onClick={() => onNavigate?.()}
-          className="text-text-inverse/80 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors"
-        >
-          <KeyRound className="h-4 w-4" aria-hidden="true" />
-          <span>{isAr ? "أمان الحساب" : "Account Security"}</span>
-        </Link>
-        {access.canAccessAdmin ? (
-          <Link
-            href={`/${locale}/admin`}
-            onClick={() => onNavigate?.()}
-            className="text-brand-accent hover:bg-brand-secondary/70 flex items-center gap-2 rounded-lg px-2.5 py-2 font-medium transition-colors"
-          >
-            <Shield className="h-4 w-4" aria-hidden="true" />
-            <span>{isAr ? "لوحة التحكم" : "Admin Control"}</span>
-          </Link>
-        ) : null}
-        <Link
-          href={`/${locale}`}
-          onClick={() => onNavigate?.()}
-          className="text-text-inverse/80 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors"
-        >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          <span>{isAr ? "الموقع العام" : "Public Website"}</span>
-        </Link>
-      </div>
+      {/* Bottom User Card (Avatar + Name + Super Admin / Functional Role + Committee) */}
+      <SidebarUserCard
+        locale={locale}
+        displayName={user.displayName}
+        avatarFileId={user.avatarFileId}
+        systemRole={user.systemRole}
+        functionalRole={user.functionalRole}
+        committeeName={user.committeeName}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 
   return (
-    <div className="bg-surface-secondary flex min-h-dvh w-full">
-      {/* Desktop Persistent Sidebar */}
-      <aside className="border-brand-accent/25 bg-brand-primary text-text-inverse hidden w-64 shrink-0 border-e lg:block">
+    <div className="bg-surface-secondary flex h-dvh w-full overflow-hidden">
+      {/* Desktop Persistent Sidebar (Independent Scroll) */}
+      <aside className="border-brand-accent/25 bg-brand-primary text-text-inverse hidden h-dvh w-64 shrink-0 overflow-hidden border-e lg:flex lg:flex-col">
         {renderNavContent()}
       </aside>
 
@@ -220,16 +244,16 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="bg-brand-primary text-text-inverse relative z-10 flex w-72 max-w-[85vw] flex-col shadow-xl">
+          <aside className="bg-brand-primary text-text-inverse relative z-10 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden shadow-xl">
             {renderNavContent(() => setMobileOpen(false))}
           </aside>
         </div>
       ) : null}
 
-      {/* Main Workspace Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Main Workspace Column (Independent Scroll) */}
+      <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Bar */}
-        <header className="border-border bg-background sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+        <header className="border-border bg-background z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -240,39 +264,30 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex min-w-0 flex-col text-start">
-              <span className="text-brand-primary truncate text-sm font-semibold">
+              <span className="text-text-primary truncate text-sm font-semibold">
                 {user.displayName}
               </span>
               <span className="type-caption text-muted-foreground truncate">@{user.username}</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {user.roles.slice(0, 2).map((role) => (
-              <Badge key={role} variant="accent" className="hidden sm:inline-flex">
-                {role}
-              </Badge>
-            ))}
+          <div className="flex items-center gap-2">
+            <TopbarNotificationsMenu locale={locale} username={user.username} />
             <LanguageSwitcher
               locale={locale}
               ariaLabel={isAr ? "تغيير اللغة" : "Switch language"}
             />
-            <form action={logoutAction}>
-              <input type="hidden" name="locale" value={locale} />
-              <Button
-                type="submit"
-                variant="outline"
-                size="sm"
-                leadingIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
-              >
-                {copy.common.signOut}
-              </Button>
-            </form>
+            <TopbarAvatarMenu
+              locale={locale}
+              displayName={user.displayName}
+              username={user.username}
+              avatarFileId={user.avatarFileId}
+            />
           </div>
         </header>
 
-        {/* Page Content */}
-        <div className="flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
+        {/* Independently Scrollable Main Content */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

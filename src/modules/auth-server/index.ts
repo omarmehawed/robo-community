@@ -16,7 +16,13 @@ export {
   validateBootstrapPassword,
 } from "../auth/services/auth.service";
 export {
+  buildPkceChallenge,
+  completeTelegramOidcCallback,
+  startTelegramOidcLogin,
+} from "../auth/services/telegram-oidc.service";
+export {
   buildAuthPrincipalForUser,
+  clearSessionCookie,
   createSession,
   getCurrentAuthContext,
   logoutCurrentSession,

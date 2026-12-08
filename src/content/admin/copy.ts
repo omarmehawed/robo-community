@@ -228,9 +228,9 @@ const adminCopyEn: AdminCopy = {
     passwordAlgoValue: "Node.js crypto.scrypt (OWASP N=2^17, r=8, p=1)",
     brandPaletteLabel: "Official ROBO Palette",
     brandPaletteValue: "Deep Navy #09264A · ROBO Cyan #08BFE5 · White #FFFFFF",
-    plannedTitle: "Unavailable / Planned Settings",
+    plannedTitle: "Module Configuration Locations",
     plannedDescription:
-      "Telegram Bot API credentials (Phase 12), Cloudflare R2 storage settings, and CMS publishing controls will be unlocked in their respective phases.",
+      "Manage Telegram Bot credentials under Telegram Center, public content under CMS, and object storage via environment variables.",
     saveButton: "Save Settings",
     savingButton: "Saving...",
   },
@@ -240,7 +240,7 @@ const adminCopyEn: AdminCopy = {
     expectedPhaseLabel: "Scheduled Delivery",
     returnOverview: "Return to Admin Overview",
     noFakeDataNote:
-      "This module is intentionally not active in Phase 5. No placeholder tables, mock records, or fabricated statistics are displayed.",
+      "This module is currently planned and not yet active. No placeholder tables, mock records, or fabricated statistics are displayed.",
   },
 };
 
@@ -351,9 +351,9 @@ const adminCopyAr: AdminCopy = {
     passwordAlgoValue: "Node.js crypto.scrypt (OWASP N=2^17, r=8, p=1)",
     brandPaletteLabel: "لوحة ألوان روبو الرسمية",
     brandPaletteValue: "Deep Navy #09264A · ROBO Cyan #08BFE5 · White #FFFFFF",
-    plannedTitle: "إعدادات غير متاحة / مخططة",
+    plannedTitle: "مواقع إعدادات الوحدات",
     plannedDescription:
-      "إعدادات بوت تيليجرام (المرحلة 12)، وتخزين Cloudflare R2، وضوابط إدارة المحتوى ستتفعّل في مراحلها المخصصة.",
+      "يمكنك إدارة إعدادات بوت تيليجرام من مركز تيليجرام، وإدارة المحتوى من نظام CMS، وإعدادات التخزين عبر متغيرات البيئة.",
     saveButton: "حفظ الإعدادات",
     savingButton: "جاري الحفظ...",
   },
@@ -363,7 +363,7 @@ const adminCopyAr: AdminCopy = {
     expectedPhaseLabel: "المرحلة المجدولة",
     returnOverview: "العودة إلى نظرة عامة للإدارة",
     noFakeDataNote:
-      "هذه الوحدة غير مفعّلة عمداً في المرحلة الخامسة. لا يتم عرض أي جداول أو بيانات أو إحصائيات وهمية.",
+      "هذه الوحدة مخططة وليست مفعّلة بعد. لا يتم عرض أي جداول أو بيانات أو إحصائيات وهمية.",
   },
 };
 

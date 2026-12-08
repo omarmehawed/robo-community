@@ -11,7 +11,6 @@ import {
   FolderKanban,
   KeyRound,
   LayoutDashboard,
-  LogOut,
   Megaphone,
   Menu,
   Send,
@@ -28,10 +27,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { LanguageSwitcher } from "@/components/public";
-import { Badge, Button } from "@/components/ui";
+import { SidebarUserCard, TopbarAvatarMenu, TopbarNotificationsMenu } from "@/components/shared";
 import { type AdminCopy } from "@/content/admin/copy";
 import { type Locale } from "@/i18n";
-import { logoutAction } from "@/modules/auth";
 import { PERMISSIONS } from "@/modules/rbac";
 import { cn } from "@/lib/utilities";
 
@@ -41,6 +39,9 @@ export interface AdminShellProps {
   user: {
     displayName: string;
     username: string;
+    avatarFileId?: string | null | undefined;
+    functionalRole?: string | null | undefined;
+    committeeName?: string | null | undefined;
     systemRole: string;
     roles: readonly string[];
     permissions: readonly string[];
@@ -63,7 +64,11 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
   const canViewTasks = user.permissions.includes(PERMISSIONS.TASKS_VIEW);
   const canViewEvents = user.permissions.includes(PERMISSIONS.EVENTS_VIEW);
   const canViewCompetitions = user.permissions.includes(PERMISSIONS.COMPETITIONS_VIEW);
-  const canViewTelegram = user.permissions.includes(PERMISSIONS.TELEGRAM_CONFIG_VIEW);
+  const canViewTelegram =
+    isSuperAdmin ||
+    user.permissions.includes(PERMISSIONS.TELEGRAM_VIEW) ||
+    user.permissions.includes(PERMISSIONS.TELEGRAM_CONFIG_VIEW) ||
+    user.permissions.includes(PERMISSIONS.NOTIFICATION_MESSAGES_VIEW);
   const canViewAnnouncements = user.permissions.includes(PERMISSIONS.ANNOUNCEMENTS_VIEW);
   const canViewCms = user.permissions.includes(PERMISSIONS.CMS_VIEW);
   const canViewRoles = isSuperAdmin || user.permissions.includes(PERMISSIONS.SYSTEM_ROLES_MANAGE);
@@ -78,9 +83,9 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
       : pathname === href || pathname.startsWith(`${href}/`);
 
   const renderNavContent = (onNavigate?: () => void) => (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* ROBO Admin Brand Header */}
-      <div className="border-brand-accent/25 flex items-center justify-between border-b px-4 py-4">
+      <div className="border-brand-accent/25 flex shrink-0 items-center justify-between border-b px-4 py-4">
         <Link
           href={`/${locale}/admin`}
           onClick={() => onNavigate?.()}
@@ -113,7 +118,7 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
       {/* Scrollable Navigation Groups */}
       <nav
         aria-label={copy.brandTitle}
-        className="flex-1 space-y-5 overflow-y-auto px-3 py-4 text-start"
+        className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 py-4 text-start"
       >
         {/* Core */}
         <div>
@@ -428,6 +433,29 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           </div>
         ) : null}
 
+        {/* Account Settings & Public Website moved up into sidebar */}
+        <div className="border-brand-accent/20 space-y-1 border-t pt-4">
+          <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
+            {locale === "ar" ? "الحساب والتنقل" : "Account & Navigation"}
+          </p>
+          <Link
+            href={`/${locale}/settings`}
+            onClick={() => onNavigate?.()}
+            className="text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+          >
+            <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{locale === "ar" ? "إعدادات الحساب" : "Account Settings"}</span>
+          </Link>
+          <Link
+            href={`/${locale}`}
+            onClick={() => onNavigate?.()}
+            className="text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{copy.nav.publicWebsite}</span>
+          </Link>
+        </div>
+
         {/* Coming Soon (Non-Interactive) */}
         <div className="flex flex-col gap-0.5 pt-2">
           <span className="text-text-inverse/40 flex cursor-not-allowed items-center justify-between gap-2.5 px-2.5 py-1.5 text-sm">
@@ -451,32 +479,23 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
         </div>
       </nav>
 
-      {/* Sidebar Footer Links */}
-      <div className="border-brand-accent/25 flex flex-col gap-1 border-t p-3 text-sm">
-        <Link
-          href={`/${locale}/account/security`}
-          onClick={() => onNavigate?.()}
-          className="text-text-inverse/80 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors"
-        >
-          <KeyRound className="h-4 w-4" aria-hidden="true" />
-          <span>{copy.nav.accountSecurity}</span>
-        </Link>
-        <Link
-          href={`/${locale}`}
-          onClick={() => onNavigate?.()}
-          className="text-text-inverse/80 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors"
-        >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          <span>{copy.nav.publicWebsite}</span>
-        </Link>
-      </div>
+      {/* Bottom User Card (Avatar + Name + Super Admin / Functional Role + Committee) */}
+      <SidebarUserCard
+        locale={locale}
+        displayName={user.displayName}
+        avatarFileId={user.avatarFileId}
+        systemRole={user.systemRole}
+        functionalRole={user.functionalRole}
+        committeeName={user.committeeName}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 
   return (
-    <div className="bg-surface-secondary flex min-h-dvh w-full">
-      {/* Desktop Persistent Sidebar */}
-      <aside className="border-brand-accent/25 bg-brand-primary text-text-inverse hidden w-68 shrink-0 border-e lg:block">
+    <div className="bg-surface-secondary flex h-dvh w-full overflow-hidden">
+      {/* Desktop Persistent Sidebar (Independent Scroll) */}
+      <aside className="border-brand-accent/25 bg-brand-primary text-text-inverse hidden h-dvh w-68 shrink-0 overflow-hidden border-e lg:flex lg:flex-col">
         {renderNavContent()}
       </aside>
 
@@ -488,16 +507,16 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="bg-brand-primary text-text-inverse relative z-10 flex w-72 max-w-[85vw] flex-col shadow-xl">
+          <aside className="bg-brand-primary text-text-inverse relative z-10 flex h-dvh w-72 max-w-[85vw] flex-col overflow-hidden shadow-xl">
             {renderNavContent(() => setMobileOpen(false))}
           </aside>
         </div>
       ) : null}
 
-      {/* Main Admin Workspace Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Main Admin Workspace Column (Independent Scroll) */}
+      <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-hidden">
         {/* Admin Top Bar */}
-        <header className="border-border bg-background sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+        <header className="border-border bg-background z-30 flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -508,7 +527,7 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex min-w-0 flex-col text-start">
-              <span className="text-brand-primary truncate text-sm font-semibold">
+              <span className="text-text-primary truncate text-sm font-semibold">
                 {copy.brandTitle} · {copy.brandSubtitle}
               </span>
               <span className="type-caption text-muted-foreground truncate">
@@ -517,29 +536,20 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {user.roles.slice(0, 2).map((role) => (
-              <Badge key={role} variant="accent" className="hidden sm:inline-flex">
-                {role}
-              </Badge>
-            ))}
+          <div className="flex items-center gap-2">
+            <TopbarNotificationsMenu locale={locale} username={user.username} />
             <LanguageSwitcher locale={locale} ariaLabel={copy.nav.overview} />
-            <form action={logoutAction}>
-              <input type="hidden" name="locale" value={locale} />
-              <Button
-                type="submit"
-                variant="outline"
-                size="sm"
-                leadingIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
-              >
-                {copy.nav.signOut}
-              </Button>
-            </form>
+            <TopbarAvatarMenu
+              locale={locale}
+              displayName={user.displayName}
+              username={user.username}
+              avatarFileId={user.avatarFileId}
+            />
           </div>
         </header>
 
-        {/* Page Content */}
-        <div className="flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
+        {/* Independently Scrollable Page Content */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</div>
       </div>
     </div>
   );

@@ -142,10 +142,39 @@ export default async function AdminTelegramPage({ params }: PageProps) {
       </Grid>
 
       <Card>
-        <CardHeader>
-          <CardTitle>
-            {isAr ? "إعدادات البوت والاتصال والويب هوك" : "Bot Credentials, Health & Webhook"}
-          </CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>
+              {isAr ? "إعداد البوت والاتصال (Bot Setup)" : "Bot Setup & Connection"}
+            </CardTitle>
+            {data.configSummary.lastHealthCheckAt ? (
+              <p className="text-text-muted mt-1 text-xs">
+                {isAr ? "آخر فحص اتصال:" : "Last connection check:"}{" "}
+                {formatDate(data.configSummary.lastHealthCheckAt, locale)}
+              </p>
+            ) : null}
+          </div>
+          <Badge
+            variant={
+              data.configSummary.connectionStatus === "CONNECTED"
+                ? "success"
+                : data.configSummary.connectionStatus === "DISCONNECTED"
+                  ? "neutral"
+                  : "danger"
+            }
+          >
+            {data.configSummary.connectionStatus === "CONNECTED"
+              ? isAr
+                ? "متصل"
+                : "Connected"
+              : data.configSummary.connectionStatus === "DISCONNECTED"
+                ? isAr
+                  ? "غير متصل"
+                  : "Disconnected"
+                : isAr
+                  ? "خطأ في الإعدادات"
+                  : "Configuration Error"}
+          </Badge>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           {canCreds ? (
@@ -153,6 +182,9 @@ export default async function AdminTelegramPage({ params }: PageProps) {
               locale={locale}
               hasBotToken={data.configSummary.hasBotToken}
               maskedTokenHint={data.configSummary.maskedTokenHint}
+              botUsername={data.configSummary.botUsername}
+              botDisplayName={data.configSummary.botDisplayName}
+              botLogoFileId={data.configSummary.botLogoFileId}
               integrationEnabled={data.configSummary.integrationEnabled}
             />
           ) : (
