@@ -42,8 +42,8 @@ export function AuthShell({
 
   return (
     <div className="bg-surface-secondary grid min-h-dvh w-full grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-      {/* Visual Side — Deep Navy + Engineering Circuit Grid + Official ROBO Logo + 3D Robot */}
-      <section className="border-brand-accent/35 bg-brand-primary bg-robo-grid-dark text-text-inverse relative flex flex-col justify-between overflow-hidden border-b-2 px-6 py-8 sm:px-10 lg:border-e-2 lg:border-b-0 lg:px-12 lg:py-10">
+      {/* Visual Side — Desktop Only (hidden on mobile so login stays clean inside the white area) */}
+      <section className="border-brand-accent/35 bg-brand-primary bg-robo-grid-dark text-text-inverse relative hidden flex-col justify-between overflow-hidden border-e-2 px-6 py-8 sm:px-10 lg:flex lg:px-12 lg:py-10">
         <div
           aria-hidden="true"
           className="bg-robo-hero-glow pointer-events-none absolute inset-0"
@@ -105,7 +105,29 @@ export function AuthShell({
       </section>
 
       {/* Authentication Form Side */}
-      <section className="bg-surface-secondary flex flex-col justify-between px-5 py-6 sm:px-10 sm:py-8 lg:px-14 lg:py-10">
+      <section className="bg-surface lg:bg-surface-secondary flex flex-col justify-between px-5 py-6 sm:px-10 sm:py-8 lg:px-14 lg:py-10">
+        {/* Compact Mobile Brand Bar (ROBO Logo + ROBO Ecosystem) */}
+        <div className="border-border-subtle mb-4 flex items-center justify-between gap-3 border-b pb-4 lg:hidden">
+          <Link
+            href={`/${locale}`}
+            aria-label={isAr ? "منظومة روبو — الرئيسية" : "ROBO Ecosystem — Home"}
+            className="inline-flex items-center gap-2.5"
+          >
+            <Image
+              src="/images/brand/robo-logo.png"
+              alt="ROBO"
+              width={96}
+              height={38}
+              priority
+              className="h-8 w-auto object-contain"
+            />
+          </Link>
+          <span className="border-brand-accent/40 bg-brand-accent-soft/40 text-brand-primary inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold">
+            <Bot className="text-brand-accent h-3.5 w-3.5" aria-hidden="true" />
+            <span>{isAr ? "منظومة روبو" : "ROBO Ecosystem"}</span>
+          </span>
+        </div>
+
         {/* Minimal Standalone Top Controls: Back to Website + Language Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link

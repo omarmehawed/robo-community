@@ -23,6 +23,21 @@ export function TopbarAvatarMenu({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "robo_last_account",
+        JSON.stringify({
+          displayName,
+          username,
+          avatarFileId: avatarFileId ?? null,
+        }),
+      );
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }, [displayName, username, avatarFileId]);
+
+  useEffect(() => {
     if (!open) return;
     function handleOutside(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {

@@ -187,7 +187,13 @@ export async function configureTelegramWebhook(
   } else {
     const env = getServerEnv();
     const webhookUrl = `${env.APP_URL.replace(/\/$/, "")}/api/webhooks/telegram`;
-    const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim() || crypto.randomBytes(24).toString("hex");
+    const secret =
+      env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
+      crypto
+        .createHmac("sha256", botToken)
+        .update("robo-telegram-webhook-v1")
+        .digest("hex")
+        .slice(0, 48);
     const res = await setTelegramWebhook(botToken, webhookUrl, secret, runtime.apiBaseUrl);
     if (!res.ok) throw new ValidationError(res.safeErrorMessage ?? "Failed to register webhook.");
 
@@ -372,27 +378,26 @@ export async function handleIncomingTelegramWebhook(
   secretHeader: string | null,
   payload: unknown,
 ): Promise<{ status: number; ok: boolean }> {
-  const keyring = loadKeyringFromEnv();
-  if (!secretHeader || !keyring) {
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime) {
+    return { status: 503, ok: false };
+  }
+
+  const env = getServerEnv();
+  const expectedSecret =
+    env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
+    crypto
+      .createHmac("sha256", runtime.botToken)
+      .update("robo-telegram-webhook-v1")
+      .digest("hex")
+      .slice(0, 48);
+
+  if (!secretHeader || !constantTimeTokenEqual(secretHeader, expectedSecret)) {
     return { status: 401, ok: false };
   }
 
   const prisma = getPrismaClient();
-  const config = await prisma.telegramBotConfig.findUnique({ where: { singletonKey: "DEFAULT" } });
-  if (!config?.encryptedWebhookSecret) {
-    return { status: 401, ok: false };
-  }
-
-  let expectedSecret: string;
-  try {
-    expectedSecret = decryptSecretWithKeyring(config.encryptedWebhookSecret, keyring);
-  } catch {
-    return { status: 401, ok: false };
-  }
-
-  if (!constantTimeTokenEqual(secretHeader, expectedSecret)) {
-    return { status: 401, ok: false };
-  }
+  const config = await getOrCreateBotConfigRow();
 
   const update = payload as {
     update_id?: number;
@@ -466,28 +471,34 @@ export async function handleIncomingTelegramWebhook(
       });
 
       // Send immediate welcome confirmation message to the user on Telegram
-      const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
-      if (runtime) {
-        const linkedUser = await prisma.user.findUnique({
-          where: { id: codeRow.userId },
-          select: { displayName: true },
-        });
-        const name = escapeTelegramHtml(linkedUser?.displayName ?? "ROBO Member");
-        const welcomeHtml = [
-          `<b>مرحباً ${name} في بوت ROBO الرسمي!</b>`,
-          `تم ربط حسابك بنجاح، وستصلك الآن الإشعارات والتنبيهات الرسمية مباشرة هنا.`,
-          ``,
-          `<b>Welcome ${name} to the official ROBO Bot!</b>`,
-          `Your ROBO account is now linked and ready to receive notifications.`,
-        ].join("\n");
-        await sendTelegramMessage(
-          runtime.botToken,
-          tgChatId,
-          welcomeHtml,
-          runtime.apiBaseUrl,
-        ).catch(() => {});
-      }
+      const linkedUser = await prisma.user.findUnique({
+        where: { id: codeRow.userId },
+        select: { displayName: true },
+      });
+      const name = escapeTelegramHtml(linkedUser?.displayName ?? "ROBO Member");
+      const welcomeHtml = [
+        `<b>مرحباً ${name} في بوت ROBO الرسمي!</b>`,
+        `تم ربط حسابك بنجاح، وستصلك الآن الإشعارات والتنبيهات الرسمية مباشرة هنا.`,
+        ``,
+        `<b>Welcome ${name} to the official ROBO Bot!</b>`,
+        `Your ROBO account is now linked and ready to receive notifications.`,
+      ].join("\n");
+      await sendTelegramMessage(runtime.botToken, tgChatId, welcomeHtml, runtime.apiBaseUrl).catch(
+        () => {},
+      );
     }
+  } else if (text === "/start" && update.message?.chat?.id) {
+    const tgChatId = BigInt(update.message.chat.id);
+    const introHtml = [
+      `<b>مرحباً بك في بوت ROBO الرسمي!</b>`,
+      `لربط حسابك، افتح <b>إعدادات الحساب</b> في منصة ROBO واضغط على <b>ربط حساب تيليجرام</b>.`,
+      ``,
+      `<b>Welcome to the official ROBO Bot!</b>`,
+      `To link your account, open <b>Account Settings</b> in ROBO and click <b>Connect Telegram</b>.`,
+    ].join("\n");
+    await sendTelegramMessage(runtime.botToken, tgChatId, introHtml, runtime.apiBaseUrl).catch(
+      () => {},
+    );
   }
 
   return { status: 200, ok: true };
