@@ -4,11 +4,13 @@ import {
   createHmac,
   createPublicKey,
   randomBytes,
+  randomUUID,
   timingSafeEqual,
   verify as cryptoVerify,
   type JsonWebKey as CryptoJsonWebKey,
 } from "node:crypto";
 import { AccountStatus, AuditResult, NotificationCategory } from "@/generated/prisma/client";
+import { logger } from "@/lib/logging";
 import { getPrismaClient } from "@/lib/prisma";
 import { parseUserAgentSummary } from "@/lib/user-agent";
 import { recordAuditEvent } from "@/modules/audit";
@@ -201,84 +203,180 @@ async function verifyTelegramIdToken(
   return { sub: String(payload.sub) };
 }
 
+export type TelegramOidcStage =
+  | "oidc_callback_received"
+  | "state_validated"
+  | "token_exchange_completed"
+  | "id_token_validated"
+  | "telegram_account_matched"
+  | "robo_account_validated"
+  | "session_created"
+  | "dashboard_resolved"
+  | "final_redirect";
+
+function getSafeOidcErrorInfo(error: unknown): {
+  errorType: string;
+  errorCode: string;
+  safeMessage: string;
+} {
+  if (error instanceof Error) {
+    const maybeCode = (error as unknown as { code?: unknown }).code;
+    const code = typeof maybeCode === "string" ? maybeCode : error.name || "UNKNOWN_ERROR";
+    return {
+      errorType: error.name || "Error",
+      errorCode: code.slice(0, 64),
+      safeMessage: error.message.slice(0, 160),
+    };
+  }
+  return {
+    errorType: "UnknownError",
+    errorCode: "UNKNOWN_ERROR",
+    safeMessage: "Unexpected error during Telegram OIDC callback.",
+  };
+}
+
 export async function completeTelegramOidcCallback(
   code: string,
   state: string,
   meta: SessionRequestMeta,
+  correlationId?: string,
 ): Promise<
   { ok: true; redirectTo: string } | { ok: false; locale: "en" | "ar"; errorCode: string }
 > {
-  const cfg = await getTelegramOidcConfig();
-  if (!cfg.ok) {
-    return { ok: false, locale: "en", errorCode: cfg.errorCode };
-  }
+  const cid = correlationId ?? randomUUID();
+  let stage: TelegramOidcStage = "oidc_callback_received";
+  let locale: "en" | "ar" = "en";
 
-  const prisma = getPrismaClient();
-  const now = new Date();
-  const stored = await prisma.telegramOidcState.findUnique({ where: { state } });
-  const locale: "en" | "ar" = stored?.locale === "ar" ? "ar" : "en";
+  logger.info("Telegram OIDC stage", { correlationId: cid, stage });
 
-  if (!stored || stored.usedAt !== null || stored.expiresAt <= now) {
-    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
-  }
+  try {
+    const cfg = await getTelegramOidcConfig();
+    if (!cfg.ok) {
+      logger.error("Telegram OIDC configuration error", {
+        correlationId: cid,
+        stage,
+        errorCode: cfg.errorCode,
+      });
+      return { ok: false, locale: "en", errorCode: cfg.errorCode };
+    }
 
-  // Atomic one-time consume prevents replay attacks
-  const consumed = await prisma.telegramOidcState.updateMany({
-    where: { id: stored.id, usedAt: null },
-    data: { usedAt: now },
-  });
-  if (consumed.count !== 1) {
-    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_REPLAYED" };
-  }
+    const prisma = getPrismaClient();
+    const now = new Date();
+    const stored = await prisma.telegramOidcState.findUnique({ where: { state } });
+    locale = stored?.locale === "ar" ? "ar" : "en";
 
-  const tokenBody = new URLSearchParams({
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: cfg.redirectUri,
-    client_id: cfg.clientId,
-    client_secret: cfg.clientSecret,
-    code_verifier: stored.codeVerifier,
-  });
+    if (!stored || stored.usedAt !== null || stored.expiresAt <= now) {
+      logger.info("Telegram OIDC state invalid or expired", {
+        correlationId: cid,
+        stage,
+        found: Boolean(stored),
+        alreadyUsed: Boolean(stored?.usedAt),
+      });
+      return { ok: false, locale, errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
+    }
 
-  const tokenRes = await fetch(TELEGRAM_OIDC_TOKEN_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: tokenBody.toString(),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-
-  if (!tokenRes || !tokenRes.ok) {
-    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_TOKEN_EXCHANGE_FAILED" };
-  }
-
-  const tokenData = (await tokenRes.json().catch(() => null)) as { id_token?: string } | null;
-  if (!tokenData?.id_token) {
-    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_INVALID_TOKEN" };
-  }
-
-  const verified = await verifyTelegramIdToken(tokenData.id_token, cfg.clientId, stored.nonce);
-  if (!verified) {
-    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_SIGNATURE_INVALID" };
-  }
-
-  // Strictly match ONLY an existing verified active TelegramMemberLink (never auto-create or auto-link!)
-  const link = await prisma.telegramMemberLink.findUnique({
-    where: { telegramUserId: BigInt(verified.sub) },
-  });
-
-  if (!link || link.unlinkedAt !== null) {
-    await recordAuditEvent({
-      action: "AUTH_TELEGRAM_LOGIN_UNLINKED",
-      targetType: "TelegramOidc",
-      targetId: null,
-      result: AuditResult.DENIED,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
+    // Atomic one-time consume prevents replay attacks
+    const consumed = await prisma.telegramOidcState.updateMany({
+      where: { id: stored.id, usedAt: null },
+      data: { usedAt: now },
     });
-    return { ok: false, locale, errorCode: "TELEGRAM_NOT_LINKED" };
-  }
+    if (consumed.count !== 1) {
+      logger.info("Telegram OIDC state replayed", { correlationId: cid, stage });
+      return { ok: false, locale, errorCode: "TELEGRAM_OIDC_REPLAYED" };
+    }
 
-  return finalizeTelegramLoginForUser(link.userId, stored.nextPath, locale, meta);
+    stage = "state_validated";
+    logger.info("Telegram OIDC stage", { correlationId: cid, stage });
+
+    const tokenBody = new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: cfg.redirectUri,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      code_verifier: stored.codeVerifier,
+    });
+
+    const tokenRes = await fetch(TELEGRAM_OIDC_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokenBody.toString(),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+
+    if (!tokenRes || !tokenRes.ok) {
+      logger.error("Telegram OIDC token exchange failed", {
+        correlationId: cid,
+        stage,
+        httpStatus: tokenRes?.status ?? null,
+      });
+      return { ok: false, locale, errorCode: "TELEGRAM_OIDC_TOKEN_EXCHANGE_FAILED" };
+    }
+
+    const tokenData = (await tokenRes.json().catch(() => null)) as { id_token?: string } | null;
+    if (!tokenData?.id_token) {
+      logger.error("Telegram OIDC token response missing id_token", {
+        correlationId: cid,
+        stage,
+      });
+      return { ok: false, locale, errorCode: "TELEGRAM_OIDC_INVALID_TOKEN" };
+    }
+
+    stage = "token_exchange_completed";
+    logger.info("Telegram OIDC stage", { correlationId: cid, stage });
+
+    const verified = await verifyTelegramIdToken(tokenData.id_token, cfg.clientId, stored.nonce);
+    if (!verified) {
+      logger.error("Telegram OIDC id_token validation failed", {
+        correlationId: cid,
+        stage,
+      });
+      return { ok: false, locale, errorCode: "TELEGRAM_OIDC_SIGNATURE_INVALID" };
+    }
+
+    stage = "id_token_validated";
+    logger.info("Telegram OIDC stage", { correlationId: cid, stage });
+
+    // Strictly match ONLY an existing verified active TelegramMemberLink (never auto-create or auto-link!)
+    const link = await prisma.telegramMemberLink.findUnique({
+      where: { telegramUserId: BigInt(verified.sub) },
+    });
+
+    if (!link || link.unlinkedAt !== null) {
+      await recordAuditEvent({
+        action: "AUTH_TELEGRAM_LOGIN_UNLINKED",
+        targetType: "TelegramOidc",
+        targetId: null,
+        result: AuditResult.DENIED,
+        ipAddress: meta.ipAddress ?? null,
+        userAgent: meta.userAgent ?? null,
+      });
+      logger.info("Telegram OIDC account not linked", { correlationId: cid, stage });
+      return { ok: false, locale, errorCode: "TELEGRAM_NOT_LINKED" };
+    }
+
+    stage = "telegram_account_matched";
+    logger.info("Telegram OIDC stage", { correlationId: cid, stage, userId: link.userId });
+
+    return await finalizeTelegramLoginForUser(
+      link.userId,
+      stored.nextPath,
+      locale,
+      meta,
+      cid,
+      (nextStage) => {
+        stage = nextStage;
+      },
+    );
+  } catch (error) {
+    const safeError = getSafeOidcErrorInfo(error);
+    logger.error("Telegram OIDC callback failed unexpectedly", {
+      correlationId: cid,
+      stage,
+      ...safeError,
+    });
+    return { ok: false, locale, errorCode: "TELEGRAM_OIDC_FAILED" };
+  }
 }
 
 async function finalizeTelegramLoginForUser(
@@ -286,6 +384,8 @@ async function finalizeTelegramLoginForUser(
   storedNextPath: string | null,
   locale: "en" | "ar",
   meta: SessionRequestMeta,
+  correlationId?: string,
+  onStage?: (stage: TelegramOidcStage) => void,
 ): Promise<
   { ok: true; redirectTo: string } | { ok: false; locale: "en" | "ar"; errorCode: string }
 > {
@@ -299,14 +399,53 @@ async function finalizeTelegramLoginForUser(
     return { ok: false, locale, errorCode: "ACCOUNT_INACTIVE" };
   }
 
+  // Validate ROBO principal & RBAC eligibility BEFORE creating any session
+  const principal = await buildAuthPrincipalForUser(user.id);
+  if (!principal) {
+    return { ok: false, locale, errorCode: "ACCOUNT_INACTIVE" };
+  }
+
+  onStage?.("robo_account_validated");
+  if (correlationId) {
+    logger.info("Telegram OIDC stage", {
+      correlationId,
+      stage: "robo_account_validated",
+      userId: user.id,
+    });
+  }
+
   await prisma.user.update({
     where: { id: user.id },
     data: { lastLoginAt: now, failedLoginAttempts: 0, lockedUntil: null },
   });
 
   await createSession(user.id, { rememberMe: false, ...meta });
-  const principal = await buildAuthPrincipalForUser(user.id);
-  const hasAdminAccess = principal ? can(principal, PERMISSIONS.ADMIN_DASHBOARD_VIEW) : false;
+  onStage?.("session_created");
+  if (correlationId) {
+    logger.info("Telegram OIDC stage", {
+      correlationId,
+      stage: "session_created",
+      userId: user.id,
+    });
+  }
+
+  const hasAdminAccess = can(principal, PERMISSIONS.ADMIN_DASHBOARD_VIEW);
+  const redirectTo =
+    storedNextPath && storedNextPath !== `/${locale}/workspace`
+      ? storedNextPath
+      : hasAdminAccess
+        ? `/${locale}/admin`
+        : `/${locale}/workspace`;
+
+  onStage?.("dashboard_resolved");
+  if (correlationId) {
+    logger.info("Telegram OIDC stage", {
+      correlationId,
+      stage: "dashboard_resolved",
+      userId: user.id,
+      redirectTo,
+    });
+  }
 
   await recordAuditEvent({
     actorUserId: user.id,
@@ -337,13 +476,6 @@ async function finalizeTelegramLoginForUser(
       timestamp: now.toISOString(),
     },
   });
-
-  const redirectTo =
-    storedNextPath && storedNextPath !== `/${locale}/workspace`
-      ? storedNextPath
-      : hasAdminAccess
-        ? `/${locale}/admin`
-        : `/${locale}/workspace`;
 
   return { ok: true, redirectTo };
 }
