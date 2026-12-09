@@ -51,33 +51,9 @@ async function getTelegramOidcConfig(): Promise<{
   return { clientId, clientSecret, redirectUri };
 }
 
-function resolveTelegramOrigin(requestOrigin?: string | null): string {
-  const candidates = [
-    requestOrigin,
-    process.env.APP_URL,
-    process.env.NEXT_PUBLIC_APP_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined,
-    getBaseUrl(),
-  ];
-  for (const raw of candidates) {
-    const val = raw?.trim().replace(/\/$/, "");
-    if (val && val.startsWith("https://") && !val.includes("localhost")) {
-      return val;
-    }
-  }
-  for (const raw of candidates) {
-    const val = raw?.trim().replace(/\/$/, "");
-    if (val) return val.startsWith("http") ? val : `https://${val}`;
-  }
-  return "http://localhost:3000";
-}
-
 export async function startTelegramOidcLogin(
   locale: "en" | "ar",
   nextPath?: string | null,
-  requestOrigin?: string | null,
 ): Promise<{ ok: true; authorizeUrl: string } | { ok: false; errorCode: string }> {
   const safeNext =
     nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
@@ -122,7 +98,7 @@ export async function startTelegramOidcLogin(
     return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
   }
 
-  const origin = resolveTelegramOrigin(requestOrigin);
+  const origin = (process.env.APP_URL?.trim() || getBaseUrl()).replace(/\/$/, "");
   const returnTo = `${origin}/${locale}/login${
     nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
       ? `?next=${encodeURIComponent(safeNext)}`
