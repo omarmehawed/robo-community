@@ -7,7 +7,13 @@ export async function GET(request: NextRequest) {
   const locale: "en" | "ar" = rawLocale === "ar" ? "ar" : "en";
   const nextPath = searchParams.get("next");
 
-  const result = await startTelegramOidcLogin(locale, nextPath);
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  const requestOrigin = forwardedHost
+    ? `${forwardedProto}://${forwardedHost}`
+    : request.nextUrl.origin;
+
+  const result = await startTelegramOidcLogin(locale, nextPath, requestOrigin);
   if (!result.ok) {
     return NextResponse.redirect(
       new URL(`/${locale}/login?tg_error=${encodeURIComponent(result.errorCode)}`, request.url),
