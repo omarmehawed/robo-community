@@ -20,6 +20,8 @@ export {
   completeTelegramOidcCallback,
   pollTelegramBotLogin,
   startTelegramOidcLogin,
+  verifyTelegramWidgetHash,
+  verifyTelegramWidgetPayloadAndLogin,
 } from "../auth/services/telegram-oidc.service";
 export {
   buildAuthPrincipalForUser,

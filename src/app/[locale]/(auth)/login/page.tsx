@@ -10,13 +10,7 @@ import { LoginForm } from "./_components/login-form";
 
 interface LoginPageProps {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{
-    next?: string;
-    tg_error?: string;
-    tg_poll?: string;
-    tg_code?: string;
-    tg_bot?: string;
-  }>;
+  searchParams: Promise<{ next?: string; tg_error?: string }>;
 }
 
 export async function generateMetadata({ params }: LoginPageProps): Promise<Metadata> {
@@ -50,7 +44,7 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
     );
   }
 
-  const { next, tg_error, tg_poll, tg_code, tg_bot } = await searchParams;
+  const { next, tg_error } = await searchParams;
   const copy = getAuthCopy(locale);
 
   return (
@@ -68,18 +62,6 @@ export default async function LoginPage({ params, searchParams }: LoginPageProps
         {...(typeof next === "string" && next.startsWith(`/${locale}/`) ? { nextPath: next } : {})}
         {...(typeof tg_error === "string" && tg_error.trim()
           ? { telegramError: tg_error.trim() }
-          : {})}
-        {...(typeof tg_poll === "string" &&
-        typeof tg_code === "string" &&
-        typeof tg_bot === "string" &&
-        tg_poll.trim() &&
-        tg_code.trim() &&
-        tg_bot.trim()
-          ? {
-              tgPoll: tg_poll.trim(),
-              tgCode: tg_code.trim(),
-              tgBot: tg_bot.trim(),
-            }
           : {})}
       />
     </AuthShell>

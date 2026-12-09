@@ -1,8 +1,10 @@
 import "server-only";
 import {
   createHash,
+  createHmac,
   createPublicKey,
   randomBytes,
+  timingSafeEqual,
   verify as cryptoVerify,
   type JsonWebKey as CryptoJsonWebKey,
 } from "node:crypto";
@@ -89,29 +91,27 @@ export async function startTelegramOidcLogin(
     return { ok: true, authorizeUrl: url.toString() };
   }
 
-  // Fallback to Telegram Bot Deep-Link Login using the configured bot token & username
+  // Official Telegram Login (oauth.telegram.org) using bot_id + APP_URL origin (no OIDC secret required)
   const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
-  if (!runtime || !runtime.botUsername) {
+  const botId = runtime?.botTelegramId || runtime?.botToken.split(":")[0]?.trim() || "";
+  if (!runtime || !botId || !/^\d+$/.test(botId)) {
     return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
   }
 
-  const loginCode = `LOGIN-${randomBytes(4).toString("hex").toUpperCase()}`;
-  const pollToken = randomBytes(24).toString("base64url");
+  const origin = (process.env.APP_URL?.trim() || getBaseUrl()).replace(/\/$/, "");
+  const returnTo = `${origin}/${locale}/login${
+    nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+      ? `?next=${encodeURIComponent(safeNext)}`
+      : ""
+  }`;
 
-  await getPrismaClient().telegramOidcState.create({
-    data: {
-      state: loginCode,
-      nonce: pollToken,
-      codeVerifier: "PENDING",
-      locale,
-      nextPath: safeNext,
-      expiresAt: new Date(Date.now() + STATE_TTL_MS),
-    },
-  });
+  const authUrl = new URL(TELEGRAM_OIDC_AUTH_URL);
+  authUrl.searchParams.set("bot_id", botId);
+  authUrl.searchParams.set("origin", origin);
+  authUrl.searchParams.set("request_access", "write");
+  authUrl.searchParams.set("return_to", returnTo);
 
-  const cleanBot = runtime.botUsername.replace(/^@/, "");
-  const redirectUrl = `/${locale}/login?tg_poll=${encodeURIComponent(pollToken)}&tg_code=${encodeURIComponent(loginCode)}&tg_bot=${encodeURIComponent(cleanBot)}${nextPath ? `&next=${encodeURIComponent(safeNext)}` : ""}`;
-  return { ok: true, authorizeUrl: redirectUrl };
+  return { ok: true, authorizeUrl: authUrl.toString() };
 }
 
 interface JwkKey {
@@ -341,6 +341,97 @@ async function finalizeTelegramLoginForUser(
         : `/${locale}/workspace`;
 
   return { ok: true, redirectTo };
+}
+
+export interface TelegramWidgetAuthPayload {
+  id: number | string;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+  auth_date: number | string;
+  hash: string;
+}
+
+export function verifyTelegramWidgetHash(
+  payload: Record<string, unknown>,
+  botToken: string,
+): boolean {
+  const rawHash = typeof payload.hash === "string" ? payload.hash.trim() : "";
+  if (!/^[a-f0-9]{64}$/i.test(rawHash)) {
+    return false;
+  }
+
+  const entries: string[] = [];
+  for (const [key, value] of Object.entries(payload)) {
+    if (key === "hash" || value === undefined || value === null || value === "") continue;
+    entries.push(`${key}=${String(value)}`);
+  }
+  entries.sort();
+  const dataCheckString = entries.join("\n");
+
+  const secretKey = createHash("sha256").update(botToken).digest();
+  const expectedHex = createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+
+  const actualBuf = Buffer.from(rawHash.toLowerCase(), "hex");
+  const expectedBuf = Buffer.from(expectedHex.toLowerCase(), "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export async function verifyTelegramWidgetPayloadAndLogin(
+  rawPayload: Record<string, unknown>,
+  locale: "en" | "ar",
+  nextPath: string | null | undefined,
+  meta: SessionRequestMeta,
+): Promise<{ ok: true; redirectTo: string } | { ok: false; errorCode: string }> {
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime?.botToken) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
+  }
+
+  if (!verifyTelegramWidgetHash(rawPayload, runtime.botToken)) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_SIGNATURE_INVALID" };
+  }
+
+  const authDateSec = Number(rawPayload.auth_date);
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authDateSec) || Math.abs(nowSec - authDateSec) > 300) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
+  }
+
+  const rawId = String(rawPayload.id ?? "").trim();
+  if (!/^\d+$/.test(rawId)) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_INVALID_TOKEN" };
+  }
+
+  const prisma = getPrismaClient();
+  const link = await prisma.telegramMemberLink.findUnique({
+    where: { telegramUserId: BigInt(rawId) },
+  });
+
+  if (!link || link.unlinkedAt !== null) {
+    await recordAuditEvent({
+      action: "AUTH_TELEGRAM_LOGIN_UNLINKED",
+      targetType: "TelegramWidgetAuth",
+      targetId: null,
+      result: AuditResult.DENIED,
+      ipAddress: meta.ipAddress ?? null,
+      userAgent: meta.userAgent ?? null,
+    });
+    return { ok: false, errorCode: "TELEGRAM_NOT_LINKED" };
+  }
+
+  const safeNext =
+    nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+      ? nextPath.slice(0, 250)
+      : null;
+
+  const finalized = await finalizeTelegramLoginForUser(link.userId, safeNext, locale, meta);
+  if (!finalized.ok) {
+    return { ok: false, errorCode: finalized.errorCode };
+  }
+  return { ok: true, redirectTo: finalized.redirectTo };
 }
 
 export async function pollTelegramBotLogin(
