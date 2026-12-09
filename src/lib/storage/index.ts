@@ -1,9 +1,15 @@
 export { type FileDeliveryResult, resolveAuthorizedFileDelivery } from "./file-access.service";
 export {
+  buildPublicStorageUrl,
+  checkR2StorageHealth,
+  createPresignedR2GetUrl,
   deleteR2Object,
   getR2ConfigStatus,
   getR2Object,
+  headR2Object,
   putR2Object,
+  type R2HealthReport,
+  type R2ObjectMetadata,
   type R2Status,
 } from "./r2-client";
 export {
@@ -19,9 +25,16 @@ export {
   type AllowedStorageModule,
   type AllowedStorageVisibility,
   assertStorageVisibilityPolicy,
+  assertValidStorageKey,
+  type CanonicalPrivatePrefix,
+  type CanonicalPublicPrefix,
+  type CanonicalStoragePrefix,
   computeSha256Hex,
   generateSafeObjectKey,
+  isPrivateStorageKey,
+  isPublicStorageKey,
   PRIVATE_ONLY_MODULES,
+  resolveCanonicalPrefix,
   sanitizeOriginalFilename,
   verifyFileMagicBytes,
 } from "./validation";

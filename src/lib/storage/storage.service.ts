@@ -7,6 +7,7 @@ import { deleteR2Object, getR2ConfigStatus, getR2Object, putR2Object } from "./r
 import {
   type AllowedStorageModule,
   type AllowedStorageVisibility,
+  type CanonicalStoragePrefix,
   assertStorageVisibilityPolicy,
   computeSha256Hex,
   generateSafeObjectKey,
@@ -21,6 +22,8 @@ export interface UploadStoredFileInput {
   visibility: AllowedStorageVisibility;
   module: AllowedStorageModule;
   uploadedById: string;
+  /** Optional explicit single-bucket prefix (e.g. "public/leadership", "private/members"). */
+  prefix?: CanonicalStoragePrefix;
 }
 
 /**
@@ -46,7 +49,13 @@ export async function uploadStoredFile(input: UploadStoredFileInput) {
 
   let storageKey: string;
   try {
-    storageKey = generateSafeObjectKey(input.visibility, input.module, input.mimeType);
+    storageKey = generateSafeObjectKey(
+      input.visibility,
+      input.module,
+      input.mimeType,
+      new Date(),
+      input.prefix,
+    );
   } catch (err) {
     throw new ValidationError(err instanceof Error ? err.message : "Unsupported file type.");
   }

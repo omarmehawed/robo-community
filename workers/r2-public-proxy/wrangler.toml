@@ -1,0 +1,7 @@
+name = "robo-r2-public-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "robo-storage"

@@ -106,7 +106,7 @@ describe("Private USER_AVATAR Storage Security Policy", () => {
 
   it("generates safe private object keys and verifies PNG/JPEG magic bytes", () => {
     const key = generateSafeObjectKey("PRIVATE", "USER_AVATAR", "image/png");
-    expect(key.startsWith("private/user-avatar/")).toBe(true);
+    expect(key.startsWith("private/members/")).toBe(true);
     expect(key.endsWith(".png")).toBe(true);
 
     const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

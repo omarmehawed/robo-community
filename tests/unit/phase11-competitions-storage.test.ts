@@ -101,10 +101,10 @@ describe("Phase 11 — Cloudflare R2 Storage Security & Policy Separation", () =
       "COMPETITION_SUBMISSION",
       "application/pdf",
     );
-    expect(privateKey).toMatch(/^private\/competition-submission\/\d{4}\/\d{2}\/[0-9a-f-]+\.pdf$/);
+    expect(privateKey).toMatch(/^private\/documents\/\d{4}\/\d{2}\/[0-9a-f-]+\.pdf$/);
 
     const publicKey = generateSafeObjectKey("PUBLIC", "CMS_MEDIA", "image/png");
-    expect(publicKey).toMatch(/^public\/cms-media\/\d{4}\/\d{2}\/[0-9a-f-]+\.png$/);
+    expect(publicKey).toMatch(/^public\/uploads\/\d{4}\/\d{2}\/[0-9a-f-]+\.png$/);
 
     expect(() => generateSafeObjectKey("PUBLIC", "CMS_MEDIA", "image/svg+xml")).toThrow();
     expect(sanitizeOriginalFilename("../../etc/passwd.pdf")).toBe("passwd.pdf");
