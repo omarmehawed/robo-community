@@ -523,6 +523,105 @@ async function processTelegramUpdateObject(
     text.match(/^\/(?:start|link)(?:@[a-z0-9_]+)?\s+(ROBO-[a-f0-9]{8})$/i) ??
     text.match(/^(ROBO-[a-f0-9]{8})$/i);
 
+  // Match `/start LOGIN-XXXXXXXX` or raw `LOGIN-XXXXXXXX` for Login with Telegram
+  const loginMatch =
+    text.match(/^\/start(?:@[a-z0-9_]+)?\s+(LOGIN-[a-f0-9]{8})$/i) ??
+    text.match(/^(LOGIN-[a-f0-9]{8})$/i);
+
+  if (loginMatch && fromIdNum && chatIdNum) {
+    const loginCode = loginMatch[1]!.toUpperCase();
+    const tgChatId = BigInt(chatIdNum);
+    const tgUserId = BigInt(fromIdNum);
+    const loginState = await prisma.telegramOidcState.findUnique({
+      where: { state: loginCode },
+    });
+
+    if (!loginState || loginState.usedAt !== null || loginState.expiresAt <= new Date()) {
+      const expiredLoginHtml = [
+        `<b>انتهت صلاحية طلب تسجيل الدخول أو تم استخدامه مسبقاً.</b>`,
+        `ارجع إلى صفحة تسجيل الدخول في ROBO واضغط <b>تسجيل الدخول باستخدام Telegram</b> مرة أخرى.`,
+        ``,
+        `<b>This login request has expired or was already used.</b>`,
+        `Return to the ROBO login page and click <b>Login with Telegram</b> again.`,
+      ].join("\n");
+      await sendTelegramMessage(
+        runtime.botToken,
+        tgChatId,
+        expiredLoginHtml,
+        runtime.apiBaseUrl,
+      ).catch(() => {});
+      return true;
+    }
+
+    const link = await prisma.telegramMemberLink.findUnique({
+      where: { telegramUserId: tgUserId },
+      select: {
+        id: true,
+        userId: true,
+        unlinkedAt: true,
+      },
+    });
+
+    if (!link || link.unlinkedAt !== null) {
+      await prisma.telegramOidcState.update({
+        where: { id: loginState.id },
+        data: { codeVerifier: "NOT_LINKED" },
+      });
+      const notLinkedHtml = [
+        `<b>حساب تيليجرام هذا غير مرتبط بأي حساب في النظام.</b>`,
+        `سجّل الدخول أولاً بكلمة المرور ثم اربط حساب تيليجرام من إعدادات الحساب.`,
+        ``,
+        `<b>This Telegram account is not connected to an account in the system.</b>`,
+        `Please sign in with your password first and connect Telegram in Account Settings.`,
+      ].join("\n");
+      await sendTelegramMessage(
+        runtime.botToken,
+        tgChatId,
+        notLinkedHtml,
+        runtime.apiBaseUrl,
+      ).catch(() => {});
+      return true;
+    }
+
+    const linkedUser = await prisma.user.findUnique({
+      where: { id: link.userId },
+      select: { status: true, username: true },
+    });
+
+    if (!linkedUser || linkedUser.status !== "ACTIVE") {
+      await prisma.telegramOidcState.update({
+        where: { id: loginState.id },
+        data: { codeVerifier: "INACTIVE" },
+      });
+      await sendTelegramMessage(
+        runtime.botToken,
+        tgChatId,
+        `<b>Your ROBO account is currently inactive and cannot sign in.</b>`,
+        runtime.apiBaseUrl,
+      ).catch(() => {});
+      return true;
+    }
+
+    await prisma.telegramOidcState.update({
+      where: { id: loginState.id },
+      data: { codeVerifier: `OK:${link.userId}` },
+    });
+
+    const okHtml = [
+      `<b>تم التحقق من تسجيل الدخول بنجاح!</b>`,
+      `الحساب: <b>@${escapeTelegramHtml(linkedUser.username)}</b>`,
+      `يمكنك العودة إلى المتصفح الآن لإكمال الدخول.`,
+      ``,
+      `<b>Login verified successfully!</b>`,
+      `Account: <b>@${escapeTelegramHtml(linkedUser.username)}</b>`,
+      `You can return to your browser now.`,
+    ].join("\n");
+    await sendTelegramMessage(runtime.botToken, tgChatId, okHtml, runtime.apiBaseUrl).catch(
+      () => {},
+    );
+    return true;
+  }
+
   if (codeMatch && fromIdNum && chatIdNum) {
     const codeHash = crypto.createHash("sha256").update(codeMatch[1]!.toUpperCase()).digest("hex");
     const codeRow = await prisma.telegramLinkCode.findUnique({ where: { codeHash } });

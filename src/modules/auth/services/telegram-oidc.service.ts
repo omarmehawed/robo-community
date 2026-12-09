@@ -53,42 +53,65 @@ export async function startTelegramOidcLogin(
   locale: "en" | "ar",
   nextPath?: string | null,
 ): Promise<{ ok: true; authorizeUrl: string } | { ok: false; errorCode: string }> {
-  const cfg = await getTelegramOidcConfig();
-  if (!cfg) {
-    return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
-  }
-
-  const state = randomBytes(32).toString("base64url");
-  const nonce = randomBytes(24).toString("base64url");
-  const codeVerifier = randomBytes(48).toString("base64url");
-  const codeChallenge = buildPkceChallenge(codeVerifier);
   const safeNext =
     nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
       ? nextPath.slice(0, 250)
       : `/${locale}/workspace`;
 
+  const cfg = await getTelegramOidcConfig();
+  if (cfg) {
+    const state = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(24).toString("base64url");
+    const codeVerifier = randomBytes(48).toString("base64url");
+    const codeChallenge = buildPkceChallenge(codeVerifier);
+
+    await getPrismaClient().telegramOidcState.create({
+      data: {
+        state,
+        nonce,
+        codeVerifier,
+        locale,
+        nextPath: safeNext,
+        expiresAt: new Date(Date.now() + STATE_TTL_MS),
+      },
+    });
+
+    const url = new URL(TELEGRAM_OIDC_AUTH_URL);
+    url.searchParams.set("client_id", cfg.clientId);
+    url.searchParams.set("redirect_uri", cfg.redirectUri);
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid profile");
+    url.searchParams.set("state", state);
+    url.searchParams.set("nonce", nonce);
+    url.searchParams.set("code_challenge", codeChallenge);
+    url.searchParams.set("code_challenge_method", "S256");
+
+    return { ok: true, authorizeUrl: url.toString() };
+  }
+
+  // Fallback to Telegram Bot Deep-Link Login using the configured bot token & username
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime || !runtime.botUsername) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
+  }
+
+  const loginCode = `LOGIN-${randomBytes(4).toString("hex").toUpperCase()}`;
+  const pollToken = randomBytes(24).toString("base64url");
+
   await getPrismaClient().telegramOidcState.create({
     data: {
-      state,
-      nonce,
-      codeVerifier,
+      state: loginCode,
+      nonce: pollToken,
+      codeVerifier: "PENDING",
       locale,
       nextPath: safeNext,
       expiresAt: new Date(Date.now() + STATE_TTL_MS),
     },
   });
 
-  const url = new URL(TELEGRAM_OIDC_AUTH_URL);
-  url.searchParams.set("client_id", cfg.clientId);
-  url.searchParams.set("redirect_uri", cfg.redirectUri);
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", "openid profile");
-  url.searchParams.set("state", state);
-  url.searchParams.set("nonce", nonce);
-  url.searchParams.set("code_challenge", codeChallenge);
-  url.searchParams.set("code_challenge_method", "S256");
-
-  return { ok: true, authorizeUrl: url.toString() };
+  const cleanBot = runtime.botUsername.replace(/^@/, "");
+  const redirectUrl = `/${locale}/login?tg_poll=${encodeURIComponent(pollToken)}&tg_code=${encodeURIComponent(loginCode)}&tg_bot=${encodeURIComponent(cleanBot)}${nextPath ? `&next=${encodeURIComponent(safeNext)}` : ""}`;
+  return { ok: true, authorizeUrl: redirectUrl };
 }
 
 interface JwkKey {
@@ -250,8 +273,21 @@ export async function completeTelegramOidcCallback(
     return { ok: false, locale, errorCode: "TELEGRAM_NOT_LINKED" };
   }
 
+  return finalizeTelegramLoginForUser(link.userId, stored.nextPath, locale, meta);
+}
+
+async function finalizeTelegramLoginForUser(
+  userId: string,
+  storedNextPath: string | null,
+  locale: "en" | "ar",
+  meta: SessionRequestMeta,
+): Promise<
+  { ok: true; redirectTo: string } | { ok: false; locale: "en" | "ar"; errorCode: string }
+> {
+  const prisma = getPrismaClient();
+  const now = new Date();
   const user = await prisma.user.findUnique({
-    where: { id: link.userId },
+    where: { id: userId },
     select: { id: true, displayName: true, username: true, status: true },
   });
   if (!user || user.status !== AccountStatus.ACTIVE) {
@@ -298,11 +334,78 @@ export async function completeTelegramOidcCallback(
   });
 
   const redirectTo =
-    stored.nextPath && stored.nextPath !== `/${locale}/workspace`
-      ? stored.nextPath
+    storedNextPath && storedNextPath !== `/${locale}/workspace`
+      ? storedNextPath
       : hasAdminAccess
         ? `/${locale}/admin`
         : `/${locale}/workspace`;
 
   return { ok: true, redirectTo };
+}
+
+export async function pollTelegramBotLogin(
+  pollToken: string,
+  meta: SessionRequestMeta,
+): Promise<
+  | { status: "pending" }
+  | { status: "authenticated"; redirectTo: string }
+  | { status: "error"; errorCode: string }
+> {
+  const cleanToken = pollToken.trim();
+  if (!cleanToken) {
+    return { status: "error", errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
+  }
+
+  const prisma = getPrismaClient();
+  const row = await prisma.telegramOidcState.findFirst({
+    where: {
+      nonce: cleanToken,
+      state: { startsWith: "LOGIN-" },
+    },
+  });
+
+  const now = new Date();
+  if (!row || row.usedAt !== null || row.expiresAt <= now) {
+    return { status: "error", errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
+  }
+
+  if (row.codeVerifier === "PENDING") {
+    return { status: "pending" };
+  }
+
+  const consumed = await prisma.telegramOidcState.updateMany({
+    where: { id: row.id, usedAt: null },
+    data: { usedAt: now },
+  });
+  if (consumed.count !== 1) {
+    return { status: "error", errorCode: "TELEGRAM_OIDC_REPLAYED" };
+  }
+
+  if (row.codeVerifier === "NOT_LINKED") {
+    await recordAuditEvent({
+      action: "AUTH_TELEGRAM_LOGIN_UNLINKED",
+      targetType: "TelegramBotLogin",
+      targetId: null,
+      result: AuditResult.DENIED,
+      ipAddress: meta.ipAddress ?? null,
+      userAgent: meta.userAgent ?? null,
+    });
+    return { status: "error", errorCode: "TELEGRAM_NOT_LINKED" };
+  }
+
+  if (row.codeVerifier === "INACTIVE") {
+    return { status: "error", errorCode: "ACCOUNT_INACTIVE" };
+  }
+
+  if (row.codeVerifier.startsWith("OK:")) {
+    const userId = row.codeVerifier.slice(3);
+    const locale: "en" | "ar" = row.locale === "ar" ? "ar" : "en";
+    const finalized = await finalizeTelegramLoginForUser(userId, row.nextPath, locale, meta);
+    if (!finalized.ok) {
+      return { status: "error", errorCode: finalized.errorCode };
+    }
+    return { status: "authenticated", redirectTo: finalized.redirectTo };
+  }
+
+  return { status: "error", errorCode: "TELEGRAM_OIDC_INVALID_STATE" };
 }

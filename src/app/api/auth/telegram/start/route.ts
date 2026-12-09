@@ -14,5 +14,5 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  return NextResponse.redirect(result.authorizeUrl);
+  return NextResponse.redirect(new URL(result.authorizeUrl, request.url));
 }

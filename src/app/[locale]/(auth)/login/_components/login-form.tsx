@@ -1,8 +1,8 @@
 "use client";
 
-import { LogIn, Send, X } from "lucide-react";
+import { ExternalLink, LogIn, Send, X } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState, useSyncExternalStore } from "react";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PasswordField } from "@/components/auth/password-field";
 import { Alert, Avatar, Button, Input, Label } from "@/components/ui";
 import { type AuthCopy } from "@/content/auth/copy";
@@ -16,14 +16,17 @@ export interface LoginFormProps {
   copy: AuthCopy;
   nextPath?: string;
   telegramError?: string;
+  tgPoll?: string;
+  tgCode?: string;
+  tgBot?: string;
 }
 
 function getTelegramErrorMessage(code: string, isAr: boolean): string {
   switch (code) {
     case "TELEGRAM_NOT_LINKED":
       return isAr
-        ? "حساب تيليجرام هذا غير مرتبط بأي حساب في ROBO. سجّل الدخول أولاً بكلمة المرور ثم اربط تيليجرام من إعدادات الحساب."
-        : "This Telegram account is not linked to an existing ROBO account. Sign in with your password first and connect Telegram in Account Settings.";
+        ? "حساب تيليجرام هذا غير مرتبط بأي حساب في النظام."
+        : "This Telegram account is not connected to an account in the system.";
     case "TELEGRAM_OIDC_UNCONFIGURED":
       return isAr
         ? "تسجيل الدخول عبر تيليجرام غير مفعّل بعد على الخادم (يرجى ضبط متغيرات TELEGRAM_OIDC_*)."
@@ -80,9 +83,20 @@ function parseLastAccount(raw: string | null): LastUsedAccount | null {
   return null;
 }
 
-export function LoginForm({ locale, copy, nextPath, telegramError }: LoginFormProps) {
+export function LoginForm({
+  locale,
+  copy,
+  nextPath,
+  telegramError,
+  tgPoll,
+  tgCode,
+  tgBot,
+}: LoginFormProps) {
   const isAr = locale === "ar";
   const [state, formAction, pending] = useActionState(loginAction, initialState);
+  const [liveTgError, setLiveTgError] = useState<string | null>(telegramError ?? null);
+  const [tgPolling, setTgPolling] = useState(Boolean(tgPoll && tgCode && tgBot));
+  const openedTgRef = useRef<string | null>(null);
   const rawLastAccount = useSyncExternalStore(
     subscribeStorage,
     readLastAccountSnapshot,
@@ -92,6 +106,50 @@ export function LoginForm({ locale, copy, nextPath, telegramError }: LoginFormPr
   const lastAccount = dismissed ? null : parseLastAccount(rawLastAccount);
   const useLastAccount = lastAccount !== null;
   const telegramStartHref = `/api/auth/telegram/start?locale=${locale}${nextPath ? `&next=${encodeURIComponent(nextPath)}` : ""}`;
+  const telegramBotDeepLink =
+    tgBot && tgCode
+      ? `https://t.me/${encodeURIComponent(tgBot.replace(/^@/, ""))}?start=${encodeURIComponent(tgCode)}`
+      : null;
+
+  useEffect(() => {
+    if (!tgPolling || !tgPoll || !telegramBotDeepLink) return;
+
+    if (openedTgRef.current !== tgPoll) {
+      openedTgRef.current = tgPoll;
+      window.open(telegramBotDeepLink, "_blank", "noopener,noreferrer");
+    }
+
+    let cancelled = false;
+    const pollOnce = async () => {
+      try {
+        const res = await fetch(`/api/auth/telegram/poll?token=${encodeURIComponent(tgPoll)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          status: "pending" | "authenticated" | "error";
+          redirectTo?: string;
+          errorCode?: string;
+        };
+        if (cancelled) return;
+        if (data.status === "authenticated" && data.redirectTo) {
+          setTgPolling(false);
+          window.location.assign(data.redirectTo);
+        } else if (data.status === "error") {
+          setTgPolling(false);
+          setLiveTgError(data.errorCode ?? "TELEGRAM_OIDC_FAILED");
+        }
+      } catch {
+        // Keep polling on transient network error
+      }
+    };
+
+    const timer = window.setInterval(() => void pollOnce(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [tgPolling, tgPoll, telegramBotDeepLink]);
 
   function clearLastAccount() {
     setDismissed(true);
@@ -107,8 +165,40 @@ export function LoginForm({ locale, copy, nextPath, telegramError }: LoginFormPr
       <input type="hidden" name="locale" value={locale} />
       {nextPath ? <input type="hidden" name="next" value={nextPath} /> : null}
 
-      {telegramError ? (
-        <Alert variant="warning">{getTelegramErrorMessage(telegramError, isAr)}</Alert>
+      {liveTgError ? (
+        <Alert variant="warning">{getTelegramErrorMessage(liveTgError, isAr)}</Alert>
+      ) : null}
+
+      {tgPolling && telegramBotDeepLink ? (
+        <div className="border-brand-accent/40 bg-brand-accent-soft/20 flex flex-col gap-3 rounded-xl border p-4 text-start">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-brand-primary text-sm font-semibold">
+              {isAr ? "في انتظار التأكيد عبر تيليجرام..." : "Waiting for Telegram confirmation..."}
+            </p>
+            <button
+              type="button"
+              onClick={() => setTgPolling(false)}
+              className="text-text-muted hover:text-text-primary rounded p-1"
+              aria-label={isAr ? "إلغاء" : "Cancel"}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="text-text-secondary text-xs">
+            {isAr
+              ? "افتح بوت ROBO واضغط Start لتأكيد تسجيل الدخول، ثم سيتم تحويلك تلقائياً."
+              : "Open the ROBO Telegram bot and press Start to confirm your login. You will be signed in automatically."}
+          </p>
+          <a
+            href={telegramBotDeepLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-brand-primary text-text-inverse hover:bg-brand-secondary inline-flex w-fit items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold"
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            {isAr ? "فتح بوت تيليجرام" : "Open Telegram Bot"}
+          </a>
+        </div>
       ) : null}
 
       {state.status === "error" && state.errorCode ? (

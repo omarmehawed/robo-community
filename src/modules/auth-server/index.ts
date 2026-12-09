@@ -18,6 +18,7 @@ export {
 export {
   buildPkceChallenge,
   completeTelegramOidcCallback,
+  pollTelegramBotLogin,
   startTelegramOidcLogin,
 } from "../auth/services/telegram-oidc.service";
 export {
