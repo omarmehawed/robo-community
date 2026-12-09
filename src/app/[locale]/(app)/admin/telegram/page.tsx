@@ -10,7 +10,6 @@ import { hasPermission, PERMISSIONS } from "@/modules/rbac";
 import { getAdminTelegramDashboardData } from "@/modules/telegram-server";
 import {
   AdminTestMessageDialog,
-  BotCredentialsForm,
   HealthAndWebhookControls,
   MessageTemplateDialog,
   RegisterDestinationDialog,
@@ -54,7 +53,6 @@ export default async function AdminTelegramPage({ params }: PageProps) {
   }
 
   const data = await getAdminTelegramDashboardData(authCtx);
-  const canCreds = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
   const canTest = hasPermission(authCtx, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
   const canWebhook = hasPermission(authCtx, PERMISSIONS.TELEGRAM_WEBHOOK_MANAGE);
   const canChats = hasPermission(authCtx, PERMISSIONS.TELEGRAM_DESTINATIONS_MANAGE);
@@ -68,8 +66,8 @@ export default async function AdminTelegramPage({ params }: PageProps) {
         title={isAr ? "نظام التواصل وتكامل تيليجرام" : "Communication System & Telegram Bot"}
         description={
           isAr
-            ? "إدارة بوت تيليجرام الرسمي عبر Bot API، وتشفير المفاتيح بـ AES-256-GCM، والوجهات الموثّقة، وطابور الإرسال الموثوق."
-            : "Official Telegram Bot API control center with AES-256-GCM encrypted credentials, webhooks, verified destinations, and PostgreSQL outbox logs."
+            ? "إدارة بوت تيليجرام الرسمي عبر Bot API — تُضبط بيانات البوت حصرياً في ملف البيئة (.env) على الخادم."
+            : "Official Telegram Bot API control center — Bot Token, Username, and Name are configured exclusively in server-side .env."
         }
         actions={
           <Badge
@@ -85,14 +83,6 @@ export default async function AdminTelegramPage({ params }: PageProps) {
           </Badge>
         }
       />
-
-      {!data.encryptionReady ? (
-        <Alert variant="info">
-          {isAr
-            ? "تنبيه الأمان: متغير SECRET_ENCRYPTION_KEY (بطول 32 بايت) غير مضبوط بعد في البيئة. اضبطه قبل حفظ رمز البوت المشفّر."
-            : "Security notice: SECRET_ENCRYPTION_KEY (32 bytes) is not configured in environment variables yet. Set it before saving encrypted Telegram credentials."}
-        </Alert>
-      ) : null}
 
       <Grid cols={4} gap="medium">
         <Card>
@@ -177,29 +167,47 @@ export default async function AdminTelegramPage({ params }: PageProps) {
           </Badge>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          {canCreds ? (
-            <BotCredentialsForm
-              locale={locale}
-              hasBotToken={data.configSummary.hasBotToken}
-              maskedTokenHint={data.configSummary.maskedTokenHint}
-              botUsername={data.configSummary.botUsername}
-              botDisplayName={data.configSummary.botDisplayName}
-              botLogoFileId={data.configSummary.botLogoFileId}
-              integrationEnabled={data.configSummary.integrationEnabled}
-            />
-          ) : (
-            <p className="text-muted-foreground text-xs">
-              {isAr
-                ? "إدارة مفاتيح البوت مقيدة بصلاحية TELEGRAM_CREDENTIALS_MANAGE."
-                : "Bot credential rotation requires TELEGRAM_CREDENTIALS_MANAGE."}
-            </p>
-          )}
+          <div className="border-border-subtle bg-surface-muted/40 grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
+            <div>
+              <p className="text-text-muted text-xs font-medium">
+                {isAr ? "رمز البوت (TELEGRAM_BOT_TOKEN)" : "Bot Token (TELEGRAM_BOT_TOKEN)"}
+              </p>
+              <div className="mt-1">
+                <Badge variant={data.configSummary.hasBotToken ? "success" : "neutral"}>
+                  {data.configSummary.hasBotToken
+                    ? isAr
+                      ? "مضبوط في .env"
+                      : "Configured in .env"
+                    : isAr
+                      ? "غير مضبوط في .env"
+                      : "Not set in .env"}
+                </Badge>
+              </div>
+            </div>
+            <div>
+              <p className="text-text-muted text-xs font-medium">
+                {isAr ? "اسم مستخدم البوت" : "Bot Username"}
+              </p>
+              <p className="text-brand-primary mt-1 font-mono text-sm font-semibold">
+                {data.configSummary.botUsername ? `@${data.configSummary.botUsername}` : "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-text-muted text-xs font-medium">
+                {isAr ? "اسم البوت" : "Bot Name"}
+              </p>
+              <p className="text-brand-primary mt-1 text-sm font-semibold">
+                {data.configSummary.botDisplayName ?? "—"}
+              </p>
+            </div>
+          </div>
+
           <div className="border-border border-t pt-4">
             <HealthAndWebhookControls
               locale={locale}
               canTest={canTest}
               canWebhook={canWebhook}
-              canRotate={canCreds}
+              canRotate={false}
             />
             {data.configSummary.lastHealthError ? (
               <p className="text-danger mt-2 text-xs">{data.configSummary.lastHealthError}</p>

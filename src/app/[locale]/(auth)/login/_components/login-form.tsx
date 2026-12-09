@@ -129,15 +129,6 @@ export function LoginForm({ locale, copy, nextPath, telegramError }: LoginFormPr
           {isAr ? "تسجيل الدخول باستخدام Telegram" : "Login with Telegram"}
         </a>
       </Button>
-
-      <div className="border-border mt-2 flex items-center justify-start border-t pt-4">
-        <Link
-          href={`/${locale}/activate`}
-          className="text-brand-secondary hover:text-accent-text text-xs font-medium hover:underline sm:text-sm"
-        >
-          {copy.login.activateAccountLink}
-        </Link>
-      </div>
     </form>
   );
 }

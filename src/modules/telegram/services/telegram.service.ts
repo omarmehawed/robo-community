@@ -105,10 +105,11 @@ export async function testTelegramBotConnection(
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_CREDENTIALS_MANAGE);
 
-  requireKeyring();
   const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
   if (!runtime) {
-    throw new ValidationError("No Telegram Bot Token is configured yet.");
+    throw new ValidationError(
+      "TELEGRAM_BOT_TOKEN is not configured in .env yet. Add it to .env and restart the server.",
+    );
   }
 
   const [meRes, whRes] = await Promise.all([
@@ -168,43 +169,31 @@ export async function configureTelegramWebhook(
   meta: { ipAddress?: string | null; userAgent?: string | null },
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_WEBHOOK_MANAGE);
-  const keyring = requireKeyring();
-  const [config, runtime] = await Promise.all([
-    getOrCreateBotConfigRow(),
-    getActiveTelegramBotRuntimeConfig({ requireEnabled: false }),
-  ]);
-  if (!runtime) throw new ValidationError("Configure a Bot Token first.");
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime) {
+    throw new ValidationError("Configure TELEGRAM_BOT_TOKEN in .env first.");
+  }
 
   const botToken = runtime.botToken;
   const prisma = getPrismaClient();
 
   if (actionType === "REMOVE") {
-    const res = await deleteTelegramWebhook(botToken, config.apiBaseUrl);
+    const res = await deleteTelegramWebhook(botToken, runtime.apiBaseUrl);
     if (!res.ok) throw new ValidationError(res.safeErrorMessage ?? "Failed to remove webhook.");
     await prisma.telegramBotConfig.update({
-      where: { id: config.id },
+      where: { id: runtime.configId },
       data: { webhookUrl: null },
     });
   } else {
     const env = getServerEnv();
     const webhookUrl = `${env.APP_URL.replace(/\/$/, "")}/api/webhooks/telegram`;
-    let secret = config.encryptedWebhookSecret
-      ? decryptSecretWithKeyring(config.encryptedWebhookSecret, keyring)
-      : crypto.randomBytes(24).toString("hex");
-
-    const encSec = encryptSecretWithKeyring(secret, keyring);
-    const res = await setTelegramWebhook(botToken, webhookUrl, secret, config.apiBaseUrl);
-    secret = "";
+    const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim() || crypto.randomBytes(24).toString("hex");
+    const res = await setTelegramWebhook(botToken, webhookUrl, secret, runtime.apiBaseUrl);
     if (!res.ok) throw new ValidationError(res.safeErrorMessage ?? "Failed to register webhook.");
 
     await prisma.telegramBotConfig.update({
-      where: { id: config.id },
-      data: {
-        webhookUrl,
-        encryptedWebhookSecret: encSec.ciphertext,
-        webhookSecretKeyVersion: encSec.keyVersion,
-        maskedWebhookHint: encSec.maskedHint,
-      },
+      where: { id: runtime.configId },
+      data: { webhookUrl },
     });
   }
 
@@ -212,7 +201,7 @@ export async function configureTelegramWebhook(
     actorUserId: actor.userId,
     action: actionType === "REGISTER" ? "TELEGRAM_WEBHOOK_REGISTERED" : "TELEGRAM_WEBHOOK_REMOVED",
     targetType: "TelegramBotConfig",
-    targetId: config.id,
+    targetId: runtime.configId,
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
@@ -282,14 +271,13 @@ export async function sendAdminTestMessage(
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_TEST_SEND);
 
-  requireKeyring();
   const prisma = getPrismaClient();
   const [runtime, dest] = await Promise.all([
     getActiveTelegramBotRuntimeConfig({ requireEnabled: false }),
     prisma.telegramDestination.findUnique({ where: { id: input.destinationId } }),
   ]);
 
-  if (!runtime) throw new ValidationError("Telegram Bot Token is not configured.");
+  if (!runtime) throw new ValidationError("TELEGRAM_BOT_TOKEN is not configured in .env.");
   if (!dest || !dest.isVerified || !dest.isEnabled) {
     throw new ValidationError("Select an enabled and verified Telegram destination.");
   }
@@ -675,9 +663,8 @@ export async function deliverRecoveryLinkViaTelegram(
     throw new ValidationError("This user does not have a verified linked Telegram account.");
   }
 
-  requireKeyring();
   const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
-  if (!runtime) throw new ValidationError("Telegram Bot is not configured.");
+  if (!runtime) throw new ValidationError("TELEGRAM_BOT_TOKEN is not configured in .env.");
 
   const { rawToken } = await approvePasswordResetRequest(actor, requestId, meta);
   const env = getServerEnv();

@@ -11,19 +11,20 @@ const TEST_KEY_V1 = Buffer.from("0123456789abcdef0123456789abcdef", "utf8");
 const TEST_KEY_V2 = Buffer.from("fedcba9876543210fedcba9876543210", "utf8");
 
 describe("Telegram Bot Setup — Environment & AES-256-GCM Encrypted Storage", () => {
-  it("does not require TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, or TELEGRAM_BOT_NAME in .env", () => {
+  it("accepts TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, and TELEGRAM_BOT_NAME exclusively in server env", () => {
     const parsed = parseServerEnv({
       NODE_ENV: "production",
       APP_URL: "https://robo.example.com",
       NEXT_PUBLIC_APP_URL: "https://robo.example.com",
       DATABASE_URL: "postgresql://user:pass@localhost:5432/robo",
-      SECRET_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef",
+      TELEGRAM_BOT_TOKEN: "123456789:AA_ExampleEnvBotToken",
+      TELEGRAM_BOT_USERNAME: "robo_official_bot",
+      TELEGRAM_BOT_NAME: "ROBO Community Bot",
     });
 
-    expect(parsed.SECRET_ENCRYPTION_KEY).toBe("0123456789abcdef0123456789abcdef");
-    expect("TELEGRAM_BOT_TOKEN" in parsed).toBe(false);
-    expect("TELEGRAM_BOT_USERNAME" in parsed).toBe(false);
-    expect("TELEGRAM_BOT_NAME" in parsed).toBe(false);
+    expect(parsed.TELEGRAM_BOT_TOKEN).toBe("123456789:AA_ExampleEnvBotToken");
+    expect(parsed.TELEGRAM_BOT_USERNAME).toBe("robo_official_bot");
+    expect(parsed.TELEGRAM_BOT_NAME).toBe("ROBO Community Bot");
   });
 
   it("encrypts the Telegram Bot Token at rest with AES-256-GCM and produces a safe masked hint", () => {

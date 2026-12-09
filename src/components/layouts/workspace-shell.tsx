@@ -154,25 +154,11 @@ export function WorkspaceShell({ locale, copy, user, access, children }: Workspa
           );
         })}
 
-        {/* Account Settings, Admin Control & Public Website moved up into sidebar */}
+        {/* Admin Control & Public Website navigation */}
         <div className="border-brand-accent/20 mt-4 space-y-1 border-t pt-4">
           <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            {isAr ? "الحساب والتنقل" : "Account & Navigation"}
+            {isAr ? "التنقل" : "Navigation"}
           </p>
-          <Link
-            href={`/${locale}/settings`}
-            onClick={() => onNavigate?.()}
-            aria-current={isActive(`/${locale}/settings`) ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
-              isActive(`/${locale}/settings`)
-                ? "bg-brand-secondary text-brand-accent border-brand-accent border-s-2"
-                : "text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse",
-            )}
-          >
-            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{isAr ? "إعدادات الحساب" : "Account Settings"}</span>
-          </Link>
           {access.canAccessAdmin ? (
             <Link
               href={`/${locale}/admin`}

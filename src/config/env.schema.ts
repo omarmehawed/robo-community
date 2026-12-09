@@ -34,7 +34,12 @@ export const serverEnvSchema = z.object({
   R2_ENDPOINT: z.url("Must be a valid URL").optional(),
   R2_PUBLIC_BASE_URL: z.url("Must be a valid URL").optional(),
   R2_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(100).optional(),
-  // Phase 12 — Encrypted Secret Storage (AES-256-GCM 32-byte key) & Serverless Cron Dispatch
+  // Telegram Bot API (configured exclusively in .env; never entered or exposed in the UI)
+  TELEGRAM_BOT_TOKEN: z.string().min(10).optional(),
+  TELEGRAM_BOT_USERNAME: z.string().min(1).max(64).optional(),
+  TELEGRAM_BOT_NAME: z.string().min(1).max(120).optional(),
+  TELEGRAM_WEBHOOK_SECRET: z.string().min(8).optional(),
+  // Optional Encrypted Secret Storage & Serverless Cron Dispatch
   SECRET_ENCRYPTION_KEY: z.string().min(32).optional(),
   SECRET_ENCRYPTION_KEY_VERSION: z.string().min(1).max(16).optional(),
   SECRET_ENCRYPTION_PREVIOUS_KEYS: z.string().optional(),

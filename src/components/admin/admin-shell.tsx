@@ -433,19 +433,11 @@ export function AdminShell({ locale, copy, user, children }: AdminShellProps) {
           </div>
         ) : null}
 
-        {/* Account Settings & Public Website moved up into sidebar */}
+        {/* Public Website navigation */}
         <div className="border-brand-accent/20 space-y-1 border-t pt-4">
           <p className="text-brand-accent/80 mb-2 px-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            {locale === "ar" ? "الحساب والتنقل" : "Account & Navigation"}
+            {locale === "ar" ? "التنقل" : "Navigation"}
           </p>
-          <Link
-            href={`/${locale}/settings`}
-            onClick={() => onNavigate?.()}
-            className="text-text-inverse/85 hover:bg-brand-secondary/70 hover:text-text-inverse flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
-          >
-            <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{locale === "ar" ? "إعدادات الحساب" : "Account Settings"}</span>
-          </Link>
           <Link
             href={`/${locale}`}
             onClick={() => onNavigate?.()}

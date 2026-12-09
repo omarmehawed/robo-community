@@ -1,10 +1,7 @@
 import "server-only";
 import { AuditResult, type TelegramConnectionStatus } from "@/generated/prisma/client";
-import {
-  decryptSecretWithKeyring,
-  encryptSecretWithKeyring,
-  loadKeyringFromEnv,
-} from "@/lib/crypto/secret-box";
+import { getServerEnv } from "@/config/env.server";
+import { encryptSecretWithKeyring, loadKeyringFromEnv } from "@/lib/crypto/secret-box";
 import { AppError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { recordAuditEvent } from "@/modules/audit";
@@ -68,74 +65,72 @@ export async function getOrCreateTelegramBotConfigRow() {
 }
 
 /**
- * Centralized server-only runtime configuration loader for ALL Telegram features:
- * notifications, outbox dispatch, webhooks, health checks, password recovery,
- * security alerts, and Telegram Login.
- *
- * Strictly reads encrypted credentials from PostgreSQL (never from TELEGRAM_BOT_TOKEN env).
+ * Centralized server-only runtime configuration loader for ALL Telegram features.
+ * Reads TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, and TELEGRAM_BOT_NAME exclusively from `.env`.
+ * Never exposes the bot token to client code, API responses, or logs.
  */
 export async function getActiveTelegramBotRuntimeConfig(options?: {
   requireEnabled?: boolean;
 }): Promise<TelegramBotRuntimeConfig | null> {
-  const prisma = getPrismaClient();
-  const config = await prisma.telegramBotConfig.findUnique({
-    where: { singletonKey: "DEFAULT" },
-  });
-  if (!config || !config.encryptedBotToken) {
-    return null;
-  }
-  if (options?.requireEnabled && !config.integrationEnabled) {
+  const env = getServerEnv();
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
+  if (!botToken) {
     return null;
   }
 
-  const keyring = loadKeyringFromEnv();
-  if (!keyring) {
+  const config = await getOrCreateTelegramBotConfigRow();
+  if (options?.requireEnabled && config.connectionStatus === "MISCONFIGURED") {
     return null;
   }
 
-  try {
-    const botToken = decryptSecretWithKeyring(config.encryptedBotToken, keyring);
-    return {
-      configId: config.id,
-      botToken,
-      apiBaseUrl: config.apiBaseUrl,
-      botTelegramId: config.botTelegramId ? config.botTelegramId.toString() : null,
-      botUsername: config.botUsername,
-      botDisplayName: config.botDisplayName,
-      botLogoFileId: config.botLogoFileId,
-      integrationEnabled: config.integrationEnabled,
-      connectionStatus: config.connectionStatus,
-      webhookUrl: config.webhookUrl,
-    };
-  } catch {
-    return null;
-  }
+  const envUsername = env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || null;
+  const envName = env.TELEGRAM_BOT_NAME?.trim() || null;
+
+  return {
+    configId: config.id,
+    botToken,
+    apiBaseUrl: config.apiBaseUrl,
+    botTelegramId: config.botTelegramId ? config.botTelegramId.toString() : null,
+    botUsername: envUsername ?? config.botUsername,
+    botDisplayName: envName ?? config.botDisplayName,
+    botLogoFileId: config.botLogoFileId,
+    integrationEnabled: true,
+    connectionStatus: config.connectionStatus,
+    webhookUrl: config.webhookUrl,
+  };
 }
 
 /**
  * Safe non-secret projection for Admin UI & server summaries.
- * NEVER returns encryptedBotToken, encryptedWebhookSecret, or plaintext tokens.
+ * NEVER returns TELEGRAM_BOT_TOKEN or any secret value.
  */
 export async function getSafeTelegramBotConfigSummary(): Promise<SafeTelegramBotConfigSummary> {
+  const env = getServerEnv();
   const config = await getOrCreateTelegramBotConfigRow();
+  const hasEnvToken = Boolean(env.TELEGRAM_BOT_TOKEN?.trim());
+  const envUsername = env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || null;
+  const envName = env.TELEGRAM_BOT_NAME?.trim() || null;
+
   return {
-    hasBotToken: Boolean(config.encryptedBotToken),
-    maskedTokenHint: config.maskedTokenHint,
-    botTokenKeyVersion: config.botTokenKeyVersion,
-    hasWebhookSecret: Boolean(config.encryptedWebhookSecret),
-    maskedWebhookHint: config.maskedWebhookHint,
+    hasBotToken: hasEnvToken,
+    maskedTokenHint: hasEnvToken ? "Configured in .env" : null,
+    botTokenKeyVersion: null,
+    hasWebhookSecret: Boolean(env.TELEGRAM_WEBHOOK_SECRET?.trim() || config.encryptedWebhookSecret),
+    maskedWebhookHint: env.TELEGRAM_WEBHOOK_SECRET?.trim()
+      ? "Configured in .env"
+      : config.maskedWebhookHint,
     botTelegramId: config.botTelegramId ? config.botTelegramId.toString() : null,
-    botUsername: config.botUsername,
-    botDisplayName: config.botDisplayName,
+    botUsername: envUsername ?? config.botUsername,
+    botDisplayName: envName ?? config.botDisplayName,
     botLogoFileId: config.botLogoFileId,
     apiBaseUrl: config.apiBaseUrl,
-    integrationEnabled: config.integrationEnabled,
+    integrationEnabled: hasEnvToken,
     webhookUrl: config.webhookUrl,
-    connectionStatus: config.connectionStatus,
+    connectionStatus: hasEnvToken ? config.connectionStatus : "DISCONNECTED",
     lastHealthCheckAt: config.lastHealthCheckAt,
     lastHealthError: config.lastHealthError,
     lastWebhookUpdateAt: config.lastWebhookUpdateAt,
-    encryptionReady: Boolean(loadKeyringFromEnv()),
+    encryptionReady: true,
   };
 }
 
