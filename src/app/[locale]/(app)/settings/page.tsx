@@ -84,7 +84,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         locale={locale}
         preferences={data.preferences}
         isSuperAdmin={data.profile.systemRole === "SUPER_ADMIN"}
-        recentExports={data.recentExports}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useActionState, useState } from "react";
 import {
   Alert,
@@ -44,15 +44,12 @@ export function GeneralSettingsClient({
   locale,
   preferences,
   isSuperAdmin,
-  recentExports,
 }: {
   locale: Locale;
   preferences: OwnAccountSettingsData["preferences"];
   isSuperAdmin: boolean;
-  recentExports: OwnAccountSettingsData["recentExports"];
 }) {
   const isAr = locale === "ar";
-  const [exporting, setExporting] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
 
   const [prefState, prefAction, prefPending] = useActionState(
@@ -63,25 +60,6 @@ export function GeneralSettingsClient({
     deactivateOwnAccountAction,
     INITIAL_STATE,
   );
-
-  async function handleDownloadExport() {
-    setExporting(true);
-    try {
-      const res = await fetch("/api/account/export", { method: "GET" });
-      if (!res.ok) return;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `robo-my-data-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } finally {
-      setExporting(false);
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -178,45 +156,6 @@ export function GeneralSettingsClient({
               </Button>
             </div>
           </form>
-        </CardContent>
-      </Card>
-
-      {/* Personal Data Export */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {isAr ? "تصدير بياناتي (JSON)" : "Export My Data (JSON)"}
-          </CardTitle>
-          <CardDescription>
-            {isAr
-              ? "تنزيل نسخة منظمة من بيانات ملفك الشخصي وتفضيلاتك وسجل عضويتك ونقاطك وإنجازاتك (بدون كلمات مرور أو رموز سرية)."
-              : "Download a structured JSON copy of your own profile, preferences, membership history, points, and achievements (excludes passwords, tokens, and internal secrets)."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleDownloadExport}
-              disabled={exporting}
-            >
-              <Download className="me-1.5 h-4 w-4" aria-hidden="true" />
-              {exporting
-                ? isAr
-                  ? "جارٍ تجهيز الملف..."
-                  : "Preparing Export..."
-                : isAr
-                  ? "تنزيل بياناتي (JSON)"
-                  : "Download My Data (JSON)"}
-            </Button>
-            {recentExports.length > 0 ? (
-              <span className="text-muted-foreground text-xs">
-                {isAr ? "آخر تصدير:" : "Last export:"}{" "}
-                {new Date(recentExports[0]!.createdAt).toLocaleString(isAr ? "ar-EG" : "en-US")}
-              </span>
-            ) : null}
-          </div>
         </CardContent>
       </Card>
 

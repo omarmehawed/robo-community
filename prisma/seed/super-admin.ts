@@ -26,7 +26,10 @@ export async function seedInitialSuperAdmin(
   });
 
   if (existing) {
-    if (existing.systemRole !== SystemRole.SUPER_ADMIN || existing.status !== AccountStatus.ACTIVE) {
+    if (
+      existing.systemRole !== SystemRole.SUPER_ADMIN ||
+      existing.status !== AccountStatus.ACTIVE
+    ) {
       await prisma.user.update({
         where: { id: existing.id },
         data: {

@@ -464,6 +464,29 @@ export async function handleIncomingTelegramWebhook(
         targetId: codeRow.userId,
         result: AuditResult.SUCCESS,
       });
+
+      // Send immediate welcome confirmation message to the user on Telegram
+      const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+      if (runtime) {
+        const linkedUser = await prisma.user.findUnique({
+          where: { id: codeRow.userId },
+          select: { displayName: true },
+        });
+        const name = escapeTelegramHtml(linkedUser?.displayName ?? "ROBO Member");
+        const welcomeHtml = [
+          `<b>مرحباً ${name} في بوت ROBO الرسمي!</b>`,
+          `تم ربط حسابك بنجاح، وستصلك الآن الإشعارات والتنبيهات الرسمية مباشرة هنا.`,
+          ``,
+          `<b>Welcome ${name} to the official ROBO Bot!</b>`,
+          `Your ROBO account is now linked and ready to receive notifications.`,
+        ].join("\n");
+        await sendTelegramMessage(
+          runtime.botToken,
+          tgChatId,
+          welcomeHtml,
+          runtime.apiBaseUrl,
+        ).catch(() => {});
+      }
     }
   }
 
@@ -798,15 +821,12 @@ export async function getAdminAnnouncementsData(actor: AuthPrincipal) {
 
 export async function getMemberTelegramWorkspaceData(actor: AuthPrincipal) {
   const prisma = getPrismaClient();
-  const [link, preferences, config] = await Promise.all([
+  const [link, preferences, configSummary] = await Promise.all([
     prisma.telegramMemberLink.findFirst({ where: { userId: actor.userId, unlinkedAt: null } }),
     prisma.memberNotificationPreference.findMany({ where: { userId: actor.userId } }),
-    prisma.telegramBotConfig.findUnique({
-      where: { singletonKey: "DEFAULT" },
-      select: { botUsername: true, integrationEnabled: true },
-    }),
+    getSafeTelegramBotConfigSummary(),
   ]);
-  return { link, preferences, botUsername: config?.botUsername ?? null };
+  return { link, preferences, botUsername: configSummary.botUsername };
 }
 
 export async function getPublicPublishedAnnouncementsFromDb() {
