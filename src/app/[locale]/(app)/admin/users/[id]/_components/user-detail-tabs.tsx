@@ -32,10 +32,13 @@ import {
 } from "@/components/ui";
 import { type Locale } from "@/i18n";
 import {
+  ACADEMIC_YEAR_OPTIONS,
   adminRevokeUserSessionAction,
   adminSetForcePasswordResetAction,
   adminTriggerPasswordResetAction,
   assignUserFunctionalRoleAction,
+  FACULTIES_AND_DEPARTMENTS,
+  getDepartmentsForFaculty,
   updateAdminUserProfileAction,
   type AdminUserActionState,
 } from "@/modules/admin";
@@ -65,6 +68,9 @@ export function UserDetailTabs({
   const { profile, authorization, functionalRoles, security, auditTrail } = data;
   const isTargetSuperAdmin = profile.systemRole === "SUPER_ADMIN";
   const isSelf = profile.id === actorUserId;
+  const [selectedFaculty, setSelectedFaculty] = useState(profile.faculty ?? "");
+  const [selectedDepartment, setSelectedDepartment] = useState(profile.department ?? "");
+  const availableDepartments = getDepartmentsForFaculty(selectedFaculty);
 
   const [profileState, profileAction, profilePending] = useActionState(
     updateAdminUserProfileAction,
@@ -254,6 +260,104 @@ export function UserDetailTabs({
                     className="mt-1"
                   />
                 </div>
+
+                {!isTargetSuperAdmin && (
+                  <div className="border-border bg-bg-subtle/50 space-y-3 rounded-lg border p-3">
+                    <p className="text-brand-primary text-xs font-semibold tracking-wide uppercase">
+                      {isAr ? "البيانات الأكاديمية للطالب" : "Student Academic Information"}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="p-academic-id">
+                          {isAr ? "الرقم الأكاديمي" : "Academic ID"}
+                        </Label>
+                        <Input
+                          id="p-academic-id"
+                          name="academicId"
+                          defaultValue={profile.academicId ?? ""}
+                          maxLength={64}
+                          placeholder="e.g., 202400123"
+                          className="mt-1 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="p-academic-year">
+                          {isAr ? "السنة الدراسية" : "Academic Year"}
+                        </Label>
+                        <select
+                          id="p-academic-year"
+                          name="academicYear"
+                          defaultValue={profile.academicYear ?? ""}
+                          className="border-border bg-bg-surface text-text-primary mt-1 h-9 w-full rounded-md border px-2 text-sm"
+                        >
+                          <option value="">
+                            {isAr ? "— اختر السنة الدراسية —" : "— Select Academic Year —"}
+                          </option>
+                          {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                            <option key={yr.value} value={yr.value}>
+                              {isAr ? yr.labelAr : yr.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="p-faculty">{isAr ? "الكلية" : "Faculty"}</Label>
+                        <select
+                          id="p-faculty"
+                          name="faculty"
+                          value={selectedFaculty}
+                          onChange={(e) => {
+                            const nextFaculty = e.target.value;
+                            setSelectedFaculty(nextFaculty);
+                            const nextDepts = getDepartmentsForFaculty(nextFaculty);
+                            if (!nextDepts.some((d) => d.value === selectedDepartment)) {
+                              setSelectedDepartment("");
+                            }
+                          }}
+                          className="border-border bg-bg-surface text-text-primary mt-1 h-9 w-full rounded-md border px-2 text-sm"
+                        >
+                          <option value="">
+                            {isAr ? "— اختر الكلية —" : "— Select Faculty —"}
+                          </option>
+                          {FACULTIES_AND_DEPARTMENTS.map((f) => (
+                            <option key={f.value} value={f.value}>
+                              {isAr ? f.labelAr : f.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <Label htmlFor="p-department">{isAr ? "القسم" : "Department"}</Label>
+                        <select
+                          id="p-department"
+                          name="department"
+                          value={selectedDepartment}
+                          onChange={(e) => setSelectedDepartment(e.target.value)}
+                          disabled={!selectedFaculty}
+                          className="border-border bg-bg-surface text-text-primary mt-1 h-9 w-full rounded-md border px-2 text-sm disabled:opacity-60"
+                        >
+                          <option value="">
+                            {!selectedFaculty
+                              ? isAr
+                                ? "— اختر الكلية أولاً —"
+                                : "— Select Faculty First —"
+                              : isAr
+                                ? "— اختر القسم —"
+                                : "— Select Department —"}
+                          </option>
+                          {availableDepartments.map((d) => (
+                            <option key={d.value} value={d.value}>
+                              {isAr ? d.labelAr : d.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <Label htmlFor="p-status">{isAr ? "حالة الحساب" : "Account Status"}</Label>

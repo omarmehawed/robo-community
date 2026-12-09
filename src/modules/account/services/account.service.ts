@@ -8,6 +8,7 @@ import {
   UserThemePreference,
   UserTimeFormat,
 } from "@/generated/prisma/client";
+import { CACHE_TAGS, invalidatePublicCache } from "@/lib/cache/public-cache";
 import { AuthenticationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { getPrismaClient } from "@/lib/prisma";
 import { parseUserAgentSummary, type ParsedUserAgent } from "@/lib/user-agent";
@@ -221,6 +222,7 @@ export async function setOwnAvatarFile(
     where: { id: actor.userId },
     data: { avatarFileId },
   });
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -237,6 +239,7 @@ export async function removeOwnAvatarFile(actor: AuthSessionContext): Promise<vo
     where: { id: actor.userId },
     data: { avatarFileId: null },
   });
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   await recordAuditEvent({
     actorUserId: actor.userId,
@@ -280,6 +283,7 @@ export async function updateOwnProfile(
       bio,
     },
   });
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   await recordAuditEvent({
     actorUserId: actor.userId,

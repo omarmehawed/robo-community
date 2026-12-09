@@ -310,6 +310,10 @@ model User {
   displayName         String        @map("display_name") @db.VarChar(120)
   phone               String?       @db.VarChar(32)
   bio                 String?       @db.Text
+  academicId          String?       @map("academic_id") @db.VarChar(64)
+  academicYear        String?       @map("academic_year") @db.VarChar(32)
+  faculty             String?       @db.VarChar(120)
+  department          String?       @db.VarChar(120)
   avatarFileId        String?       @map("avatar_file_id") @db.Uuid
   passwordHash        String?       @map("password_hash") @db.Text
   mustChangePassword  Boolean       @default(false) @map("must_change_password")

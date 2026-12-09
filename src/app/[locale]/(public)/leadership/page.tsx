@@ -2,17 +2,12 @@ import { ArrowRight, Users } from "lucide-react";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Container, Grid, Stack } from "@/components/layouts";
-import { PublicPageHero } from "@/components/public";
+import { Container, Stack } from "@/components/layouts";
+import { PublicPageHero, RoboBoardSection, type RoboBoardLeaderItem } from "@/components/public";
 import { EmptyState, SectionHeader } from "@/components/shared";
-import { Avatar, Badge, Button, Card } from "@/components/ui";
-import {
-  getCommitteeBySlug,
-  getPublicCopy,
-  getPublicLeadership,
-  type PublicLeaderRecord,
-} from "@/content/public";
-import { isSupportedLocale, type Locale } from "@/i18n";
+import { Button } from "@/components/ui";
+import { getCommittees, getPublicCopy, getPublicLeadership } from "@/content/public";
+import { isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
 import { getPublicApprovedLeadershipFromDb } from "@/modules/members-server";
 
@@ -33,44 +28,6 @@ export async function generateMetadata({ params }: LeadershipPageProps): Promise
   });
 }
 
-function LeaderCard({
-  leader,
-  locale,
-  positionLabel,
-}: {
-  leader: PublicLeaderRecord;
-  locale: Locale;
-  positionLabel: string;
-}) {
-  const committee = leader.committeeSlug ? getCommitteeBySlug(leader.committeeSlug) : undefined;
-  const initials = leader.displayName[locale]
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0] ?? "")
-    .join("")
-    .toUpperCase();
-
-  return (
-    <Card className="flex items-center gap-4 p-5">
-      <Avatar
-        size="lg"
-        alt={leader.displayName[locale]}
-        fallback={initials || "RB"}
-        {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
-      />
-      <div className="flex min-w-0 flex-col gap-1 text-start">
-        <p className="text-brand-primary truncate font-semibold">{leader.displayName[locale]}</p>
-        <p className="type-caption text-muted-foreground">{positionLabel}</p>
-        {committee ? (
-          <Badge variant="accent" className="mt-1 w-fit">
-            {committee.name[locale]}
-          </Badge>
-        ) : null}
-      </div>
-    </Card>
-  );
-}
-
 export default async function LeadershipPage({ params }: LeadershipPageProps) {
   const { locale } = await params;
   if (!isSupportedLocale(locale)) {
@@ -79,20 +36,25 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
 
   const copy = getPublicCopy(locale);
   const dbLeaders = await getPublicApprovedLeadershipFromDb();
-  const allLeaders: readonly PublicLeaderRecord[] =
+  const allLeaders: readonly RoboBoardLeaderItem[] =
     dbLeaders.length > 0
       ? dbLeaders.map((l) => ({
           id: l.id,
           position: l.position,
           displayName: l.displayName,
-          approvedForPublic: true,
-          ...(l.committeeSlug
-            ? { committeeSlug: l.committeeSlug as NonNullable<PublicLeaderRecord["committeeSlug"]> }
-            : {}),
+          ...(l.bio ? { bio: l.bio } : {}),
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
           ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
         }))
-      : getPublicLeadership();
+      : getPublicLeadership().map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }));
 
+  const committeeNames = Object.fromEntries(getCommittees().map((c) => [c.slug, c.name[locale]]));
   const board = allLeaders.filter(
     (l) => l.position === "board_head" || l.position === "board_vice_head",
   );
@@ -134,48 +96,42 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
               {board.length > 0 ? (
                 <section>
                   <SectionHeader title={copy.leadership.boardSectionTitle} />
-                  <Grid cols={2} gap="medium" className="mt-5">
-                    {board.map((leader) => (
-                      <LeaderCard
-                        key={leader.id}
-                        leader={leader}
-                        locale={locale}
-                        positionLabel={copy.leadership.positions[leader.position]}
-                      />
-                    ))}
-                  </Grid>
+                  <div className="mt-5">
+                    <RoboBoardSection
+                      leaders={board}
+                      locale={locale}
+                      positionLabels={copy.leadership.positions}
+                      committeeNames={committeeNames}
+                    />
+                  </div>
                 </section>
               ) : null}
 
               {committeeHeads.length > 0 ? (
                 <section>
                   <SectionHeader title={copy.leadership.committeeHeadsTitle} />
-                  <Grid cols={3} gap="medium" className="mt-5">
-                    {committeeHeads.map((leader) => (
-                      <LeaderCard
-                        key={leader.id}
-                        leader={leader}
-                        locale={locale}
-                        positionLabel={copy.leadership.positions[leader.position]}
-                      />
-                    ))}
-                  </Grid>
+                  <div className="mt-5">
+                    <RoboBoardSection
+                      leaders={committeeHeads}
+                      locale={locale}
+                      positionLabels={copy.leadership.positions}
+                      committeeNames={committeeNames}
+                    />
+                  </div>
                 </section>
               ) : null}
 
               {committeeViceHeads.length > 0 ? (
                 <section>
                   <SectionHeader title={copy.leadership.committeeViceHeadsTitle} />
-                  <Grid cols={3} gap="medium" className="mt-5">
-                    {committeeViceHeads.map((leader) => (
-                      <LeaderCard
-                        key={leader.id}
-                        leader={leader}
-                        locale={locale}
-                        positionLabel={copy.leadership.positions[leader.position]}
-                      />
-                    ))}
-                  </Grid>
+                  <div className="mt-5">
+                    <RoboBoardSection
+                      leaders={committeeViceHeads}
+                      locale={locale}
+                      positionLabels={copy.leadership.positions}
+                      committeeNames={committeeNames}
+                    />
+                  </div>
                 </section>
               ) : null}
             </Stack>

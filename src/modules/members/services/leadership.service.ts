@@ -126,6 +126,116 @@ export async function getLeadershipOverview(actor: AuthPrincipal) {
   };
 }
 
+export async function assignLeadershipRoleFromUser(
+  actor: AuthPrincipal,
+  input: {
+    userId: string;
+    position: AssignLeadershipInput["position"];
+    committeeId?: string;
+    notes?: string;
+  },
+  meta: { ipAddress?: string | null; userAgent?: string | null },
+) {
+  const userId = input.userId.trim();
+  if (!userId) {
+    throw new ValidationError("Please search and select a user via @ mention.");
+  }
+
+  const prisma = getPrismaClient();
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      phone: true,
+      academicId: true,
+      memberProfile: {
+        select: {
+          id: true,
+          status: true,
+          committeeMemberships: { where: { endedAt: null }, take: 1 },
+        },
+      },
+    },
+  });
+
+  if (!user) {
+    throw new NotFoundError("Selected user not found.");
+  }
+
+  const targetCommitteeId = input.committeeId?.trim() || null;
+  let memberId = user.memberProfile?.id ?? null;
+
+  // Ensure the selected user has an active Member record (and committee membership if committee role)
+  if (!memberId) {
+    const code = `ROBO-${user.username.slice(0, 8).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    const createdMember = await prisma.$transaction(async (tx) => {
+      const m = await tx.member.create({
+        data: {
+          userId: user.id,
+          memberCode: code.slice(0, 32),
+          fullNameEn: user.displayName,
+          fullNameAr: user.displayName,
+          phone: user.phone ?? null,
+          universityId: user.academicId ?? null,
+          status: "ACTIVE",
+        },
+      });
+      await tx.membershipStatusHistory.create({
+        data: {
+          memberId: m.id,
+          previousStatus: null,
+          newStatus: "ACTIVE",
+          changedById: actor.userId,
+          reason: "Created automatically for leadership assignment",
+        },
+      });
+      if (targetCommitteeId) {
+        await tx.committeeMembership.create({
+          data: {
+            memberId: m.id,
+            committeeId: targetCommitteeId,
+            assignedById: actor.userId,
+            reason: "Assigned automatically for committee leadership",
+          },
+        });
+      }
+      return m;
+    });
+    memberId = createdMember.id;
+  } else if (
+    targetCommitteeId &&
+    user.memberProfile?.committeeMemberships[0]?.committeeId !== targetCommitteeId
+  ) {
+    await prisma.$transaction(async (tx) => {
+      await tx.committeeMembership.updateMany({
+        where: { memberId: memberId!, endedAt: null },
+        data: { endedAt: new Date(), reason: "Transferred for committee leadership" },
+      });
+      await tx.committeeMembership.create({
+        data: {
+          memberId: memberId!,
+          committeeId: targetCommitteeId,
+          assignedById: actor.userId,
+          reason: "Assigned for committee leadership",
+        },
+      });
+    });
+  }
+
+  return assignLeadershipRole(
+    actor,
+    {
+      memberId,
+      position: input.position,
+      committeeId: targetCommitteeId ?? "",
+      notes: input.notes ?? "",
+    },
+    meta,
+  );
+}
+
 export async function assignLeadershipRole(
   actor: AuthPrincipal,
   rawInput: AssignLeadershipInput,
@@ -338,12 +448,13 @@ export interface PublicSafeLeader {
   id: string;
   position: "board_head" | "board_vice_head" | "committee_head" | "committee_vice_head";
   displayName: { en: string; ar: string };
+  bio?: string;
   committeeSlug?: string;
   avatarUrl?: string;
 }
 
 /**
- * Public-safe projection for the Public Leadership and Committee pages.
+ * Public-safe projection for the Public Robo Board, Leadership, and Committee pages.
  * NEVER exposes ordinary members, private phone/universityId, or internal admin metadata.
  * Fails gracefully to [] when database is unavailable (e.g., static build without DB).
  */
@@ -359,25 +470,45 @@ const fetchPublicApprovedLeadershipCached = createPublicCachedQuery(
       select: {
         id: true,
         roleKey: true,
-        member: { select: { fullNameEn: true, fullNameAr: true, avatarUrl: true } },
+        member: {
+          select: {
+            fullNameEn: true,
+            fullNameAr: true,
+            avatarUrl: true,
+            user: {
+              select: {
+                displayName: true,
+                bio: true,
+                avatarFileId: true,
+              },
+            },
+          },
+        },
         committee: { select: { slug: true } },
       },
       orderBy: [{ roleKey: "asc" }, { id: "asc" }],
     });
 
-    return rows.map((row) => ({
-      id: row.id,
-      position: row.roleKey.toLowerCase() as PublicSafeLeader["position"],
-      displayName: {
-        en: row.member.fullNameEn,
-        ar: row.member.fullNameAr,
-      },
-      ...(row.committee?.slug ? { committeeSlug: row.committee.slug } : {}),
-      ...(row.member.avatarUrl ? { avatarUrl: row.member.avatarUrl } : {}),
-    }));
+    return rows.map((row) => {
+      const nameEn = row.member.user?.displayName || row.member.fullNameEn;
+      const nameAr = row.member.user?.displayName || row.member.fullNameAr;
+      const avatarUrl = row.member.user?.avatarFileId
+        ? `/api/files/${row.member.user.avatarFileId}`
+        : row.member.avatarUrl || undefined;
+      const bio = row.member.user?.bio?.trim() || undefined;
+
+      return {
+        id: row.id,
+        position: row.roleKey.toLowerCase() as PublicSafeLeader["position"],
+        displayName: { en: nameEn, ar: nameAr },
+        ...(bio ? { bio } : {}),
+        ...(row.committee?.slug ? { committeeSlug: row.committee.slug } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
+      };
+    });
   },
   ["public-approved-leadership"],
-  { tags: [CACHE_TAGS.PUBLIC_LEADERSHIP], revalidate: 120 },
+  { tags: [CACHE_TAGS.PUBLIC_LEADERSHIP], revalidate: 60 },
 );
 
 export async function getPublicApprovedLeadershipFromDb(): Promise<PublicSafeLeader[]> {

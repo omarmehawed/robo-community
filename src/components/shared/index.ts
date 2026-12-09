@@ -19,3 +19,4 @@ export {
 } from "./sidebar-user-card";
 export { TopbarAvatarMenu } from "./topbar-avatar-menu";
 export { TopbarNotificationsMenu } from "./topbar-notifications";
+export { UserMentionPicker, type PickerUserOption } from "./user-mention-picker";

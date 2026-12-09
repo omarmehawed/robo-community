@@ -1,10 +1,15 @@
 "use client";
 
 import { useActionState } from "react";
-import { FormDialog, FormDialogFooter, useFormDialogSuccess } from "@/components/shared";
-import { Alert, Input, Label } from "@/components/ui";
+import {
+  FormDialog,
+  FormDialogFooter,
+  UserMentionPicker,
+  useFormDialogSuccess,
+} from "@/components/shared";
+import { Alert, Label } from "@/components/ui";
 import { type Locale } from "@/i18n";
-import { createMemberAction, type MemberActionState } from "@/modules/members";
+import { createMemberFromUserAction, type MemberActionState } from "@/modules/members";
 
 export interface CreateMemberFormProps {
   locale: Locale;
@@ -21,7 +26,7 @@ export function CreateMemberForm({
   onCancel,
   onSuccess,
 }: CreateMemberFormProps) {
-  const [state, formAction, pending] = useActionState(createMemberAction, initialState);
+  const [state, formAction, pending] = useActionState(createMemberFromUserAction, initialState);
   const isAr = locale === "ar";
 
   useFormDialogSuccess(state.status, onSuccess);
@@ -34,44 +39,16 @@ export function CreateMemberForm({
         <Alert variant="danger">{state.message}</Alert>
       ) : null}
 
+      <div className="flex flex-col gap-1.5 text-start">
+        <Label required>
+          {isAr ? "ابحث واختر المستخدم عبر @" : "Search & Select Existing User (@ Mention)"}
+        </Label>
+        <UserMentionPicker locale={locale} inputName="userId" required />
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-code" required>
-            {isAr ? "رقم العضوية" : "Member ID"}
-          </Label>
-          <Input id="m-code" name="memberCode" placeholder="ROBO-0001" required />
-        </div>
-
-        <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-status">{isAr ? "حالة العضوية" : "Membership Status"}</Label>
-          <select
-            id="m-status"
-            name="status"
-            defaultValue="ACTIVE"
-            className="border-border bg-background text-foreground h-10 rounded-md border px-3 text-sm"
-          >
-            <option value="ACTIVE">{isAr ? "نشط (ACTIVE)" : "Active"}</option>
-            <option value="INACTIVE">{isAr ? "غير نشط (INACTIVE)" : "Inactive"}</option>
-            <option value="ALUMNI">{isAr ? "خريج (ALUMNI)" : "Alumni"}</option>
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-name-en" required>
-            {isAr ? "الاسم الكامل (إنجليزي)" : "Full Name (English)"}
-          </Label>
-          <Input id="m-name-en" name="fullNameEn" placeholder="Ahmed Hassan" required />
-        </div>
-
-        <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-name-ar" required>
-            {isAr ? "الاسم الكامل (عربي)" : "Full Name (Arabic)"}
-          </Label>
-          <Input id="m-name-ar" name="fullNameAr" placeholder="أحمد حسن" required />
-        </div>
-
-        <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-committee">{isAr ? "اللجنة النشطة" : "Active Committee"}</Label>
+          <Label htmlFor="m-committee">{isAr ? "تعيين في لجنة" : "Assign to Committee"}</Label>
           <select
             id="m-committee"
             name="committeeId"
@@ -87,8 +64,17 @@ export function CreateMemberForm({
         </div>
 
         <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="m-phone">{isAr ? "رقم الهاتف (خاص)" : "Phone (Private)"}</Label>
-          <Input id="m-phone" name="phone" placeholder="+20..." />
+          <Label htmlFor="m-status">{isAr ? "حالة العضوية" : "Membership Status"}</Label>
+          <select
+            id="m-status"
+            name="status"
+            defaultValue="ACTIVE"
+            className="border-border bg-background text-foreground h-10 rounded-md border px-3 text-sm"
+          >
+            <option value="ACTIVE">{isAr ? "نشط (ACTIVE)" : "Active"}</option>
+            <option value="INACTIVE">{isAr ? "غير نشط (INACTIVE)" : "Inactive"}</option>
+            <option value="ALUMNI">{isAr ? "خريج (ALUMNI)" : "Alumni"}</option>
+          </select>
         </div>
       </div>
 
@@ -96,8 +82,8 @@ export function CreateMemberForm({
         locale={locale}
         onCancel={onCancel}
         pending={pending}
-        submitLabel={isAr ? "إنشاء سجل العضو" : "Create Member"}
-        pendingLabel={isAr ? "جاري الحفظ..." : "Creating..."}
+        submitLabel={isAr ? "إضافة إلى المجتمع" : "Add Member to Community"}
+        pendingLabel={isAr ? "جارٍ الإضافة..." : "Adding..."}
       />
     </form>
   );
@@ -115,22 +101,21 @@ export function CreateMemberDialog({
   return (
     <FormDialog
       locale={locale}
-      size="xl"
-      triggerLabel={isAr ? "إضافة عضو" : "Add Member"}
-      title={isAr ? "إضافة سجل عضو جديد" : "Add New Member Record"}
+      size="lg"
+      triggerLabel={isAr ? "إضافة عضو (@)" : "Add Member (@)"}
+      title={isAr ? "إضافة عضو من المستخدمين" : "Add Member from Existing Users"}
       description={
         isAr
-          ? "أدخل بيانات العضو الأساسية ويمكنك تعيين لجنة نشطة اختيارياً."
-          : "Enter the member's details and optionally assign an initial active committee."
+          ? "اضغط @ أو ابحث عن المستخدم بالاسم أو اسم المستخدم لإضافته وتعيينه في اللجنة."
+          : "Click @ or search by name / @username to assign an existing ROBO user as a community member."
       }
-      successMessage={isAr ? "تم إنشاء سجل العضو بنجاح." : "Member record created cleanly."}
     >
       {({ close, onSuccess }) => (
         <CreateMemberForm
           locale={locale}
           committees={committees}
           onCancel={close}
-          onSuccess={() => onSuccess()}
+          onSuccess={onSuccess}
         />
       )}
     </FormDialog>

@@ -43,6 +43,40 @@ export async function resolveAuthorizedFileDelivery(
   }
 
   if (!authCtx) {
+    if (file.module === "USER_AVATAR") {
+      const publicLeader = await getPrismaClient().user.findFirst({
+        where: {
+          avatarFileId: file.id,
+          status: "ACTIVE",
+          memberProfile: {
+            status: "ACTIVE",
+            roleAssignments: {
+              some: {
+                endedAt: null,
+                roleKey: {
+                  in: ["BOARD_HEAD", "BOARD_VICE_HEAD", "COMMITTEE_HEAD", "COMMITTEE_VICE_HEAD"],
+                },
+              },
+            },
+          },
+        },
+        select: { id: true },
+      });
+      if (publicLeader) {
+        try {
+          const obj = await fetchStoredFileBytes(file.storageKey);
+          return {
+            kind: "ok",
+            body: obj.body,
+            mimeType: file.mimeType,
+            originalName: file.originalName,
+            isPublic: true,
+          };
+        } catch {
+          return { kind: "error", status: 503, message: "File unavailable." };
+        }
+      }
+    }
     return { kind: "error", status: 401, message: "Authentication required." };
   }
 

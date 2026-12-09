@@ -6,8 +6,13 @@ import { redirect } from "next/navigation";
 import { DEFAULT_LOCALE, isSupportedLocale, type Locale } from "@/i18n";
 import { AppError } from "@/lib/errors";
 import { getCurrentAuthContext } from "@/modules/auth-server";
-import { assignLeadershipRole, endLeadershipAssignment } from "../services/leadership.service";
 import {
+  assignLeadershipRole,
+  assignLeadershipRoleFromUser,
+  endLeadershipAssignment,
+} from "../services/leadership.service";
+import {
+  assignMemberFromUser,
   changeMemberStatus,
   createMemberRecord,
   transferMemberCommittee,
@@ -31,6 +36,37 @@ function normalizeLocale(raw: FormDataEntryValue | null): Locale {
 export interface MemberActionState {
   status: "idle" | "success" | "error";
   message?: string;
+}
+
+export async function createMemberFromUserAction(
+  _prev: MemberActionState,
+  formData: FormData,
+): Promise<MemberActionState> {
+  const locale = normalizeLocale(formData.get("locale"));
+  const authCtx = await getCurrentAuthContext();
+  if (!authCtx) redirect(`/${locale}/login`);
+
+  try {
+    await assignMemberFromUser(
+      authCtx,
+      {
+        userId: String(formData.get("userId") ?? ""),
+        committeeId: String(formData.get("committeeId") ?? ""),
+        status: String(formData.get("status") ?? "ACTIVE") as "ACTIVE" | "INACTIVE" | "ALUMNI",
+      },
+      await getMeta(),
+    );
+    revalidatePath(`/${locale}/admin`);
+    revalidatePath(`/${locale}/admin/members`);
+    revalidatePath(`/${locale}/admin/committees`);
+    revalidatePath(`/${locale}/admin/users`);
+    return { status: "success" };
+  } catch (error) {
+    return {
+      status: "error",
+      message: error instanceof AppError ? error.message : "Failed to add member from user.",
+    };
+  }
 }
 
 export async function createMemberAction(
@@ -175,21 +211,32 @@ export async function assignLeadershipAction(
   if (!authCtx) redirect(`/${locale}/login`);
 
   try {
-    await assignLeadershipRole(
-      authCtx,
-      {
-        memberId: String(formData.get("memberId") ?? ""),
-        position: String(formData.get("position") ?? "") as
-          "BOARD_HEAD" | "BOARD_VICE_HEAD" | "COMMITTEE_HEAD" | "COMMITTEE_VICE_HEAD",
-        committeeId: String(formData.get("committeeId") ?? ""),
-        notes: String(formData.get("notes") ?? ""),
-      },
-      await getMeta(),
-    );
+    const userId = String(formData.get("userId") ?? "").trim();
+    const memberId = String(formData.get("memberId") ?? "").trim();
+    const position = String(formData.get("position") ?? "") as
+      "BOARD_HEAD" | "BOARD_VICE_HEAD" | "COMMITTEE_HEAD" | "COMMITTEE_VICE_HEAD";
+    const committeeId = String(formData.get("committeeId") ?? "");
+    const notes = String(formData.get("notes") ?? "");
+
+    if (userId) {
+      await assignLeadershipRoleFromUser(
+        authCtx,
+        { userId, position, committeeId, notes },
+        await getMeta(),
+      );
+    } else {
+      await assignLeadershipRole(
+        authCtx,
+        { memberId, position, committeeId, notes },
+        await getMeta(),
+      );
+    }
     revalidatePath(`/${locale}/admin`);
     revalidatePath(`/${locale}/admin/leadership`);
     revalidatePath(`/${locale}/admin/committees`);
     revalidatePath(`/${locale}/leadership`);
+    revalidatePath(`/${locale}`);
+    revalidatePath(`/${locale}/committees`, "layout");
     return { status: "success" };
   } catch (error) {
     return {

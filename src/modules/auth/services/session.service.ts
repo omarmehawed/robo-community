@@ -29,6 +29,7 @@ export interface AuthSessionContext extends AuthPrincipal {
   rememberMe: boolean;
   expiresAt: Date;
   mustChangePassword?: boolean;
+  telegramLinked?: boolean;
   avatarFileId?: string | null;
 }
 
@@ -335,15 +336,22 @@ export const getCurrentAuthContext = cache(async (): Promise<AuthSessionContext 
     return null;
   }
 
-  const principal = await buildAuthPrincipalForUser(session.userId);
+  const prisma = getPrismaClient();
+  const [principal, activeTelegramLink] = await Promise.all([
+    buildAuthPrincipalForUser(session.userId),
+    prisma.telegramMemberLink.findFirst({
+      where: { userId: session.userId, unlinkedAt: null },
+      select: { id: true },
+    }),
+  ]);
   if (!principal) {
     return null;
   }
 
   // Opportunistically refresh Session.lastSeenAt at most once every 5 minutes to keep "Last Active" accurate without write amplification.
   if (now.getTime() - session.lastSeenAt.getTime() > 5 * 60 * 1000) {
-    void getPrismaClient()
-      .session.update({
+    void prisma.session
+      .update({
         where: { id: session.id },
         data: { lastSeenAt: now },
       })
@@ -355,6 +363,7 @@ export const getCurrentAuthContext = cache(async (): Promise<AuthSessionContext 
     rememberMe: session.rememberMe,
     expiresAt: session.expiresAt,
     mustChangePassword: session.user.mustChangePassword,
+    telegramLinked: Boolean(activeTelegramLink),
     avatarFileId: session.user.avatarFileId,
     ...principal,
   };

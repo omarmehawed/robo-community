@@ -19,6 +19,15 @@ export {
   type AdminUserActionState,
 } from "./actions/admin-users.actions";
 export {
+  ACADEMIC_YEAR_OPTIONS,
+  FACULTIES_AND_DEPARTMENTS,
+  getDepartmentsForFaculty,
+  isValidAcademicYear,
+  isValidFacultyDepartment,
+  type AcademicYearValue,
+  type FacultyDefinition,
+} from "./constants/academic";
+export {
   getPlannedAdminModuleBySlug,
   PLANNED_ADMIN_MODULES,
   type PlannedAdminModule,

@@ -65,11 +65,15 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {telegramData.link ? (
-            <p className="text-muted-foreground text-sm">
-              {isAr ? "معرف تيليجرام الرقمي:" : "Linked Telegram User ID:"}{" "}
-              <span className="font-mono font-semibold">
-                {telegramData.link.telegramUserId.toString()}
-              </span>
+            <p className="text-text-secondary flex flex-wrap items-center gap-2 text-sm">
+              <span>{isAr ? "مرتبط بحساب تيليجرام:" : "Connected to username:"}</span>
+              <Badge variant="success" className="font-mono text-xs font-semibold">
+                {telegramData.link.telegramUsernameSnapshot
+                  ? `@${telegramData.link.telegramUsernameSnapshot}`
+                  : isAr
+                    ? "حساب تيليجرام موثّق"
+                    : "Verified Telegram Account"}
+              </Badge>
             </p>
           ) : null}
           <MemberTelegramLinkControls

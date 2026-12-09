@@ -1,7 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
-import { FormDialog, FormDialogFooter, useFormDialogSuccess } from "@/components/shared";
+import {
+  FormDialog,
+  FormDialogFooter,
+  UserMentionPicker,
+  useFormDialogSuccess,
+} from "@/components/shared";
 import { Alert, Button, Label } from "@/components/ui";
 import { type Locale } from "@/i18n";
 import {
@@ -27,7 +32,6 @@ export interface AssignLeadershipProps {
 export function AssignLeadershipForm({
   locale,
   committees,
-  activeMembers,
   onCancel,
   onSuccess,
 }: AssignLeadershipProps & {
@@ -88,23 +92,10 @@ export function AssignLeadershipForm({
         </div>
 
         <div className="flex flex-col gap-1.5 text-start">
-          <Label htmlFor="lead-member" required>
-            {isAr ? "العضو النشط المؤهل" : "Eligible Active Member"}
+          <Label required>
+            {isAr ? "ابحث واختر القائد عبر @" : "Search & Select Leader via @ Mention"}
           </Label>
-          <select
-            id="lead-member"
-            name="memberId"
-            className="border-border bg-background text-foreground h-10 rounded-md border px-3 text-sm"
-            required
-          >
-            <option value="">{isAr ? "اختر عضواً نشطاً..." : "Select active member..."}</option>
-            {activeMembers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.memberCode} — {isAr ? m.fullNameAr : m.fullNameEn}
-                {m.activeCommitteeCode ? ` (${m.activeCommitteeCode})` : ""}
-              </option>
-            ))}
-          </select>
+          <UserMentionPicker locale={locale} inputName="userId" required />
         </div>
       </div>
 

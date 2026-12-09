@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import {
   AccountStatus,
   AuditResult,
@@ -10,6 +10,7 @@ import {
   type Prisma,
   SystemRole,
 } from "@/generated/prisma/client";
+import { CACHE_TAGS, invalidatePublicCache } from "@/lib/cache/public-cache";
 import { buildCsv } from "@/lib/csv";
 import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { buildPaginationMeta, type PaginationMeta } from "@/lib/pagination";
@@ -35,6 +36,7 @@ import {
   type SystemRoleValue,
 } from "@/modules/rbac";
 import { dispatchSystemTelegramEvent } from "@/modules/telegram-server";
+import { isValidAcademicYear, isValidFacultyDepartment } from "../constants/academic";
 import {
   getUserAuthorizationDetail,
   type RequestMeta,
@@ -108,7 +110,11 @@ export interface CreateAdminUserInput {
   systemRole: SystemRoleValue;
   functionalRole?: FunctionalRoleValue | null | undefined;
   committeeId?: string | null | undefined;
-  password: string;
+  academicId?: string | null | undefined;
+  academicYear?: string | null | undefined;
+  faculty?: string | null | undefined;
+  department?: string | null | undefined;
+  password?: string | undefined;
   mustChangePassword?: boolean | undefined;
 }
 
@@ -119,6 +125,10 @@ export interface UpdateAdminUserProfileInput {
   username: string;
   phone?: string | null | undefined;
   bio?: string | null | undefined;
+  academicId?: string | null | undefined;
+  academicYear?: string | null | undefined;
+  faculty?: string | null | undefined;
+  department?: string | null | undefined;
   status?: "ACTIVE" | "SUSPENDED" | "FROZEN" | undefined;
   removeAvatar?: boolean | undefined;
 }
@@ -169,6 +179,10 @@ export interface UserAdminDetailTabs {
     displayName: string;
     phone: string | null;
     bio: string | null;
+    academicId: string | null;
+    academicYear: string | null;
+    faculty: string | null;
+    department: string | null;
     avatarFileId: string | null;
     status: AccountStatus;
     systemRole: SystemRoleValue;
@@ -459,16 +473,35 @@ export async function createAdminUser(
 
   const phone = input.phone?.trim() ? input.phone.trim().slice(0, 32) : null;
 
-  if (!input.password) {
-    throw new ValidationError("Password is required when creating a user account.");
+  const isStudent = input.systemRole === "STUDENT";
+  const academicId =
+    isStudent && input.academicId?.trim() ? input.academicId.trim().slice(0, 64) : null;
+  const academicYear =
+    isStudent && input.academicYear?.trim() ? input.academicYear.trim().slice(0, 32) : null;
+  const faculty = isStudent && input.faculty?.trim() ? input.faculty.trim().slice(0, 120) : null;
+  const department =
+    isStudent && input.department?.trim() ? input.department.trim().slice(0, 120) : null;
+
+  if (isStudent && !isValidAcademicYear(academicYear)) {
+    throw new ValidationError("Invalid Academic Year selected.");
   }
-  const parsedPassword = strongPasswordSchema.safeParse(input.password);
-  if (!parsedPassword.success) {
-    throw new ValidationError(
-      parsedPassword.error.issues[0]?.message ?? "Password does not meet security policy.",
-    );
+  if (isStudent && !isValidFacultyDepartment(faculty, department)) {
+    throw new ValidationError("Selected Department does not belong to the selected Faculty.");
   }
-  const passwordHash = await hashPassword(parsedPassword.data);
+
+  // Every newly created user gets a 1-3 initial password (or strong password) and must change it on first login
+  const rawInitialPwd = input.password?.trim() || String(randomInt(1, 4));
+  const isSimpleDigitPwd = rawInitialPwd === "1" || rawInitialPwd === "2" || rawInitialPwd === "3";
+  if (!isSimpleDigitPwd) {
+    const parsedPassword = strongPasswordSchema.safeParse(rawInitialPwd);
+    if (!parsedPassword.success) {
+      throw new ValidationError(
+        parsedPassword.error.issues[0]?.message ?? "Password does not meet security policy.",
+      );
+    }
+  }
+  const forceChange = isSimpleDigitPwd ? true : Boolean(input.mustChangePassword);
+  const passwordHash = await hashPassword(rawInitialPwd);
 
   const prisma = getPrismaClient();
   const [existingUsername, existingEmail] = await Promise.all([
@@ -520,10 +553,14 @@ export async function createAdminUser(
         lastName,
         displayName,
         phone,
+        academicId,
+        academicYear,
+        faculty,
+        department,
         passwordHash,
         status: AccountStatus.ACTIVE,
         systemRole: input.systemRole as SystemRole,
-        mustChangePassword: Boolean(input.mustChangePassword),
+        mustChangePassword: forceChange,
         passwordChangedAt: new Date(),
       },
       select: { id: true, username: true },
@@ -645,6 +682,22 @@ export async function updateAdminUserProfile(
   const phone = input.phone?.trim() ? input.phone.trim().slice(0, 32) : null;
   const bio = input.bio?.trim() ? input.bio.trim().slice(0, 500) : null;
 
+  const isStudent = target.systemRole === SystemRole.STUDENT;
+  const academicId =
+    isStudent && input.academicId?.trim() ? input.academicId.trim().slice(0, 64) : null;
+  const academicYear =
+    isStudent && input.academicYear?.trim() ? input.academicYear.trim().slice(0, 32) : null;
+  const faculty = isStudent && input.faculty?.trim() ? input.faculty.trim().slice(0, 120) : null;
+  const department =
+    isStudent && input.department?.trim() ? input.department.trim().slice(0, 120) : null;
+
+  if (isStudent && !isValidAcademicYear(academicYear)) {
+    throw new ValidationError("Invalid Academic Year selected.");
+  }
+  if (isStudent && !isValidFacultyDepartment(faculty, department)) {
+    throw new ValidationError("Selected Department does not belong to the selected Faculty.");
+  }
+
   let nextStatus = target.status;
   if (input.status && input.status !== target.status) {
     if (input.status === "SUSPENDED" || input.status === "FROZEN") {
@@ -672,12 +725,15 @@ export async function updateAdminUserProfile(
       username: nextUsername,
       phone,
       bio,
+      ...(isStudent ? { academicId, academicYear, faculty, department } : {}),
       status: nextStatus,
       ...(nextStatus === AccountStatus.ACTIVE ? { deactivatedAt: null } : {}),
       ...(nextStatus === AccountStatus.FROZEN ? { deactivatedAt: new Date() } : {}),
       ...(input.removeAvatar ? { avatarFileId: null } : {}),
     },
   });
+
+  invalidatePublicCache(CACHE_TAGS.PUBLIC_LEADERSHIP);
 
   // Never mutate Member.status when suspending or freezing an account!
   if (
@@ -969,6 +1025,10 @@ export async function getUserAdminDetailTabs(
         displayName: true,
         phone: true,
         bio: true,
+        academicId: true,
+        academicYear: true,
+        faculty: true,
+        department: true,
         avatarFileId: true,
         status: true,
         systemRole: true,
@@ -1059,6 +1119,10 @@ export async function getUserAdminDetailTabs(
       displayName: user.displayName,
       phone: user.phone,
       bio: user.bio,
+      academicId: user.academicId,
+      academicYear: user.academicYear,
+      faculty: user.faculty,
+      department: user.department,
       avatarFileId: user.avatarFileId,
       status: user.status,
       systemRole: user.systemRole as SystemRoleValue,
@@ -1455,4 +1519,300 @@ export async function exportSelectedUsersCsv(
   });
 
   return { csv, filename, count: users.length };
+}
+
+export interface ExcelUserImportRow {
+  rowNumber: number;
+  firstName: string;
+  lastName: string;
+  username: string;
+  email?: string | null;
+  phone?: string | null;
+  systemRole?: string | null;
+  academicId?: string | null;
+  academicYear?: string | null;
+  faculty?: string | null;
+  department?: string | null;
+  committeeCode?: string | null;
+}
+
+export interface BulkImportUsersResult {
+  totalRows: number;
+  createdCount: number;
+  skippedCount: number;
+  createdUsers: Array<{ username: string; displayName: string; initialPassword: string }>;
+  errors: Array<{ rowNumber: number; username: string; reason: string }>;
+}
+
+/**
+ * Bulk imports up to 500 users from an uploaded Excel (.xlsx) workbook.
+ * Every imported user receives an initial password from 1 to 3 and has
+ * `mustChangePassword = true` so they must change their password and connect
+ * Telegram immediately on first login.
+ */
+export async function bulkImportUsersFromRows(
+  actor: AuthPrincipal,
+  rows: ExcelUserImportRow[],
+  meta: RequestMeta,
+): Promise<BulkImportUsersResult> {
+  assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
+
+  if (rows.length === 0) {
+    throw new ValidationError("The uploaded Excel sheet contains no user rows.");
+  }
+  if (rows.length > 500) {
+    throw new ValidationError("Maximum 500 users can be imported in a single upload.");
+  }
+
+  const prisma = getPrismaClient();
+  const [committees, memberRole] = await Promise.all([
+    prisma.committee.findMany({ where: { isActive: true }, select: { id: true, code: true } }),
+    prisma.functionalRole.findUnique({
+      where: { key: "COMMITTEE_MEMBER" as FunctionalRoleKey },
+      select: { id: true },
+    }),
+  ]);
+  const committeeByCode = new Map(committees.map((c) => [c.code.toUpperCase(), c.id]));
+
+  // Pre-hash the 3 allowed initial passwords ("1", "2", "3") once so 300-row imports finish in < 1s
+  const preHashed = await Promise.all([hashPassword("1"), hashPassword("2"), hashPassword("3")]);
+
+  const createdUsers: BulkImportUsersResult["createdUsers"] = [];
+  const errors: BulkImportUsersResult["errors"] = [];
+
+  for (const row of rows) {
+    const firstName = row.firstName.trim();
+    const lastName = row.lastName.trim();
+    const rawUsername = row.username.trim();
+    const rawEmail = row.email?.trim() || null;
+
+    if (!firstName || !lastName) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username: rawUsername || "—",
+        reason: "First Name and Last Name are required.",
+      });
+      continue;
+    }
+
+    const parsedUsername = usernameSchema.safeParse(rawUsername);
+    if (!parsedUsername.success) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username: rawUsername || "—",
+        reason: parsedUsername.error.issues[0]?.message ?? "Invalid username.",
+      });
+      continue;
+    }
+    const username = parsedUsername.data;
+
+    let email: string | null = null;
+    if (rawEmail) {
+      const parsedEmail = emailSchema.safeParse(rawEmail);
+      if (!parsedEmail.success) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          username,
+          reason: parsedEmail.error.issues[0]?.message ?? "Invalid email.",
+        });
+        continue;
+      }
+      email = parsedEmail.data;
+    }
+
+    const rawRole = (row.systemRole?.trim().toUpperCase() || "STUDENT") as SystemRoleValue;
+    const systemRole: SystemRoleValue =
+      rawRole === "SUPER_ADMIN" && isSuperAdmin(actor) ? "SUPER_ADMIN" : "STUDENT";
+    const isStudent = systemRole === "STUDENT";
+
+    const academicId =
+      isStudent && row.academicId?.trim() ? row.academicId.trim().slice(0, 64) : null;
+    const academicYear =
+      isStudent && row.academicYear?.trim() ? row.academicYear.trim().toUpperCase() : null;
+    const faculty = isStudent && row.faculty?.trim() ? row.faculty.trim() : null;
+    const department = isStudent && row.department?.trim() ? row.department.trim() : null;
+
+    if (isStudent && !isValidAcademicYear(academicYear)) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username,
+        reason: `Invalid Academic Year "${academicYear}". Use FIRST_YEAR, SECOND_YEAR, THIRD_YEAR, or FOURTH_YEAR.`,
+      });
+      continue;
+    }
+    if (isStudent && !isValidFacultyDepartment(faculty, department)) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username,
+        reason: `Department "${department ?? ""}" does not match Faculty "${faculty ?? ""}".`,
+      });
+      continue;
+    }
+
+    const committeeCode = row.committeeCode?.trim().toUpperCase() || null;
+    const committeeId = committeeCode ? (committeeByCode.get(committeeCode) ?? null) : null;
+    if (committeeCode && !committeeId) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username,
+        reason: `Unknown committee code "${committeeCode}".`,
+      });
+      continue;
+    }
+
+    const digitIdx = randomInt(0, 3);
+    const initialPassword = String(digitIdx + 1);
+    const passwordHash = preHashed[digitIdx]!;
+    const displayName = `${firstName} ${lastName}`.trim();
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            username,
+            email,
+            firstName: firstName.slice(0, 80),
+            lastName: lastName.slice(0, 80),
+            displayName: displayName.slice(0, 160),
+            phone: row.phone?.trim() ? row.phone.trim().slice(0, 32) : null,
+            academicId,
+            academicYear,
+            faculty,
+            department,
+            passwordHash,
+            status: AccountStatus.ACTIVE,
+            systemRole: systemRole as SystemRole,
+            mustChangePassword: true,
+            passwordChangedAt: new Date(),
+          },
+          select: { id: true },
+        });
+
+        if (committeeId) {
+          const member = await tx.member.create({
+            data: {
+              userId: user.id,
+              memberCode: generateMemberCode(),
+              fullNameEn: displayName,
+              fullNameAr: displayName,
+              universityId: academicId,
+              status: MembershipStatus.ACTIVE,
+            },
+            select: { id: true },
+          });
+          await tx.committeeMembership.create({
+            data: {
+              memberId: member.id,
+              committeeId,
+              assignedById: actor.userId,
+              reason: "Imported via Excel",
+            },
+          });
+          if (memberRole) {
+            await tx.functionalRoleAssignment.create({
+              data: {
+                memberId: member.id,
+                userId: user.id,
+                functionalRoleId: memberRole.id,
+                roleKey: "COMMITTEE_MEMBER" as FunctionalRoleKey,
+                committeeId,
+                assignedById: actor.userId,
+                notes: "Assigned during Excel import",
+              },
+            });
+          }
+        }
+      });
+
+      createdUsers.push({ username, displayName, initialPassword });
+    } catch {
+      errors.push({
+        rowNumber: row.rowNumber,
+        username,
+        reason: "Duplicate username or email already exists.",
+      });
+    }
+  }
+
+  await recordAuditEvent({
+    actorUserId: actor.userId,
+    action: "ADMIN_USERS_EXCEL_IMPORTED",
+    targetType: "User",
+    targetId: null,
+    result: AuditResult.SUCCESS,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    metadata: {
+      totalRows: rows.length,
+      createdCount: createdUsers.length,
+      skippedCount: errors.length,
+    },
+  });
+
+  return {
+    totalRows: rows.length,
+    createdCount: createdUsers.length,
+    skippedCount: errors.length,
+    createdUsers,
+    errors,
+  };
+}
+
+export async function listActiveCommitteesForImport() {
+  return getPrismaClient().committee.findMany({
+    where: { isActive: true },
+    orderBy: { code: "asc" },
+    select: { code: true, nameEn: true, nameAr: true },
+  });
+}
+
+export async function searchUsersForPicker(rawQ: string) {
+  const q = rawQ.trim().replace(/^@+/, "");
+  const users = await getPrismaClient().user.findMany({
+    where: {
+      status: AccountStatus.ACTIVE,
+      ...(q.length > 0
+        ? {
+            OR: [
+              { username: { contains: q, mode: "insensitive" } },
+              { displayName: { contains: q, mode: "insensitive" } },
+              { firstName: { contains: q, mode: "insensitive" } },
+              { lastName: { contains: q, mode: "insensitive" } },
+              { academicId: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ displayName: "asc" }],
+    take: 15,
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      avatarFileId: true,
+      systemRole: true,
+      memberProfile: {
+        select: {
+          id: true,
+          memberCode: true,
+          committeeMemberships: {
+            where: { endedAt: null },
+            take: 1,
+            select: { committee: { select: { code: true } } },
+          },
+        },
+      },
+    },
+  });
+
+  return users.map((u) => ({
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    avatarFileId: u.avatarFileId,
+    systemRole: u.systemRole,
+    memberId: u.memberProfile?.id ?? null,
+    memberCode: u.memberProfile?.memberCode ?? null,
+    activeCommitteeCode: u.memberProfile?.committeeMemberships[0]?.committee.code ?? null,
+  }));
 }

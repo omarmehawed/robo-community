@@ -3,9 +3,14 @@ import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container, Grid } from "@/components/layouts";
-import { JsonLd, PublicPageHero } from "@/components/public";
+import {
+  JsonLd,
+  PublicPageHero,
+  RoboBoardSection,
+  type RoboBoardLeaderItem,
+} from "@/components/public";
 import { EmptyState, SectionHeader } from "@/components/shared";
-import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import {
   COMMITTEES,
   getCommitteeBySlug,
@@ -55,20 +60,29 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
   }
 
   const copy = getPublicCopy(locale);
-  const dbCommitteeLeaders = (await getPublicApprovedLeadershipFromDb()).filter(
-    (l) => l.committeeSlug === committee.slug,
-  );
-  const leaders =
-    dbCommitteeLeaders.length > 0
-      ? dbCommitteeLeaders.map((l) => ({
+  const allDbLeaders = await getPublicApprovedLeadershipFromDb();
+  const dbBoardHeads = allDbLeaders.filter((l) => l.position === "board_head");
+  const dbCommitteeLeaders = allDbLeaders.filter((l) => l.committeeSlug === committee.slug);
+
+  const combinedDb = [...dbBoardHeads, ...dbCommitteeLeaders];
+  const leaders: readonly RoboBoardLeaderItem[] =
+    combinedDb.length > 0
+      ? combinedDb.map((l) => ({
           id: l.id,
           position: l.position,
           displayName: l.displayName,
-          approvedForPublic: true as const,
-          committeeSlug: committee.slug,
+          ...(l.bio ? { bio: l.bio } : {}),
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
           ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
         }))
-      : getCommitteeLeadership(committee.slug);
+      : getCommitteeLeadership(committee.slug).map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }));
+  const committeeNames = { [committee.slug]: committee.name[locale] };
   const relatedEvents = getPublishedEvents("all").filter(
     (event) => event.committeeSlug === committee.slug,
   );
@@ -205,25 +219,13 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
                   description={copy.committees.leadershipEmpty}
                 />
               ) : (
-                <Grid cols={2} gap="medium">
-                  {leaders.map((leader) => (
-                    <Card key={leader.id} className="flex items-center gap-4 p-5">
-                      <Avatar
-                        alt={leader.displayName[locale]}
-                        fallback={leader.displayName[locale].slice(0, 2).toUpperCase()}
-                        {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
-                      />
-                      <div>
-                        <p className="text-brand-primary font-semibold">
-                          {leader.displayName[locale]}
-                        </p>
-                        <p className="type-caption text-muted-foreground">
-                          {copy.leadership.positions[leader.position]}
-                        </p>
-                      </div>
-                    </Card>
-                  ))}
-                </Grid>
+                <RoboBoardSection
+                  leaders={leaders}
+                  locale={locale}
+                  positionLabels={copy.leadership.positions}
+                  committeeNames={committeeNames}
+                  emptyText={copy.committees.leadershipEmpty}
+                />
               )}
             </div>
           </div>

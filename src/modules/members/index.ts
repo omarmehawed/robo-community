@@ -2,6 +2,7 @@ export {
   assignLeadershipAction,
   changeMemberStatusAction,
   createMemberAction,
+  createMemberFromUserAction,
   endLeadershipAction,
   transferCommitteeAction,
   updateMemberAction,

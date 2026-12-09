@@ -5,12 +5,14 @@ export {
 } from "../members/services/committees.service";
 export {
   assignLeadershipRole,
+  assignLeadershipRoleFromUser,
   endLeadershipAssignment,
   getLeadershipOverview,
   getPublicApprovedLeadershipFromDb,
   type PublicSafeLeader,
 } from "../members/services/leadership.service";
 export {
+  assignMemberFromUser,
   changeMemberStatus,
   createMemberRecord,
   getMemberProfileById,

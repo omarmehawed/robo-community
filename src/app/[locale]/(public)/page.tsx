@@ -18,7 +18,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Container, Grid } from "@/components/layouts";
-import { CommitteeCard } from "@/components/public";
+import { CommitteeCard, RoboBoardSection, type RoboBoardLeaderItem } from "@/components/public";
 import { EmptyState, SectionHeader } from "@/components/shared";
 import {
   Badge,
@@ -41,6 +41,7 @@ import {
 } from "@/content/public";
 import { formatDate, isSupportedLocale } from "@/i18n";
 import { buildPublicMetadata } from "@/lib/seo/metadata";
+import { getPublicApprovedLeadershipFromDb } from "@/modules/members-server";
 
 const FOCUS_ICONS = {
   robotics: Bot,
@@ -81,7 +82,26 @@ export default async function HomePage({ params }: HomePageProps) {
   const events = getPublishedEvents("upcoming").slice(0, 3);
   const competitions = getPublishedCompetitions("all").slice(0, 3);
   const achievements = getPublicAchievements().slice(0, 3);
-  const leadership = getPublicLeadership().slice(0, 4);
+  const dbLeadership = await getPublicApprovedLeadershipFromDb();
+  const roboBoardLeaders: readonly RoboBoardLeaderItem[] =
+    dbLeadership.length > 0
+      ? dbLeadership.map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          ...(l.bio ? { bio: l.bio } : {}),
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }))
+      : getPublicLeadership().map((l) => ({
+          id: l.id,
+          position: l.position,
+          displayName: l.displayName,
+          ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
+          ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+        }));
+  const leadership = roboBoardLeaders.slice(0, 4);
+  const committeeNames = Object.fromEntries(committees.map((c) => [c.slug, c.name[locale]]));
   const partners = getApprovedPartners().slice(0, 6);
 
   return (
@@ -435,6 +455,34 @@ export default async function HomePage({ params }: HomePageProps) {
                 </Grid>
               )}
             </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* 7.5 Robo Board — Dynamic Leadership Cards */}
+      <section className="border-border bg-surface-secondary border-t py-16 sm:py-20">
+        <Container size="dashboard">
+          <SectionHeader
+            title={locale === "ar" ? "مجلس إدارة روبو" : "Robo Board"}
+            description={
+              locale === "ar"
+                ? "تعرّف على رئيس المجلس ونائبه ورؤساء اللجان ونوابهم. انقر على أي بطاقة لعرض التفاصيل."
+                : "Meet our Board Head, Board Vice Head, Committee Heads, and Committee Vice Heads. Click any card to view full details."
+            }
+            actions={
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/${locale}/leadership`}>{copy.home.leadership.sectionCta}</Link>
+              </Button>
+            }
+          />
+          <div className="mt-8">
+            <RoboBoardSection
+              leaders={roboBoardLeaders}
+              locale={locale}
+              positionLabels={copy.leadership.positions}
+              committeeNames={committeeNames}
+              emptyText={copy.home.leadership.emptyDescription}
+            />
           </div>
         </Container>
       </section>

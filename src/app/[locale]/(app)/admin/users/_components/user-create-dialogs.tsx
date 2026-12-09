@@ -16,31 +16,21 @@ import {
   Label,
 } from "@/components/ui";
 import { type Locale } from "@/i18n";
-import { createAdminUserAction, type AdminUserActionState } from "@/modules/admin";
+import {
+  ACADEMIC_YEAR_OPTIONS,
+  createAdminUserAction,
+  FACULTIES_AND_DEPARTMENTS,
+  getDepartmentsForFaculty,
+  type AdminUserActionState,
+} from "@/modules/admin";
 import { type FunctionalRoleValue } from "@/modules/rbac";
 
 const INITIAL_STATE: AdminUserActionState = { status: "idle" };
 
-function generateStrongPassword(length = 16): string {
-  const lower = "abcdefghijkmnopqrstuvwxyz";
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const digits = "23456789";
-  const symbols = "!@#$%^&*-_=+";
-  const all = lower + upper + digits + symbols;
-  const array = new Uint32Array(length);
-  crypto.getRandomValues(array);
-  const chars = [
-    lower[array[0]! % lower.length]!,
-    upper[array[1]! % upper.length]!,
-    digits[array[2]! % digits.length]!,
-    symbols[array[3]! % symbols.length]!,
-  ];
-  for (let i = 4; i < length; i++) {
-    chars.push(all[array[i]! % all.length]!);
-  }
-  return chars
-    .sort(() => (crypto.getRandomValues(new Uint8Array(1))[0]! % 2 === 0 ? 1 : -1))
-    .join("");
+function generateSimpleInitialPassword(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String((arr[0]! % 3) + 1);
 }
 
 interface DialogProps {
@@ -64,14 +54,18 @@ export function CreateUserDialog({
 }: DialogProps) {
   const isAr = locale === "ar";
   const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [password, setPassword] = useState(() => generateSimpleInitialPassword());
+  const [showPassword, setShowPassword] = useState(true);
   const [copiedPwd, setCopiedPwd] = useState(false);
   const [selectedRole, setSelectedRole] = useState("");
+  const [systemRole, setSystemRole] = useState<"STUDENT" | "SUPER_ADMIN">("STUDENT");
+  const [selectedFaculty, setSelectedFaculty] = useState<string>("");
+  const [selectedDepartment, setSelectedDepartment] = useState<string>("");
 
   const [state, formAction, pending] = useActionState(createAdminUserAction, INITIAL_STATE);
 
   const selectedRoleDef = functionalRoles.find((r) => r.key === selectedRole);
+  const availableDepartments = getDepartmentsForFaculty(selectedFaculty);
 
   async function handleCopyPassword() {
     if (!password) return;
@@ -93,8 +87,8 @@ export function CreateUserDialog({
           <DialogTitle>{isAr ? "إنشاء حساب مستخدم جديد" : "Create New User Account"}</DialogTitle>
           <DialogDescription>
             {isAr
-              ? "أنشئ حساباً نشطاً بكلمة مرور قوية وتحديد الأدوار واللجنة مباشرة."
-              : "Create an active user account with a strong password and assign system role, functional role, and committee."}
+              ? "يحصل المستخدم الجديد على كلمة مرور أولية (رقم من 1 إلى 3) ويُطلب منه تغييرها وربط تيليجرام عند أول دخول."
+              : "New accounts receive a 1–3 initial password and must change it + connect Telegram on first login."}
           </DialogDescription>
         </DialogHeader>
 
@@ -158,15 +152,22 @@ export function CreateUserDialog({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <Label htmlFor="cu-systemRole">{isAr ? "دور النظام" : "System Role"}</Label>
+              <Label htmlFor="cu-systemRole">{isAr ? "نوع الحساب" : "Account Type"}</Label>
               <select
                 id="cu-systemRole"
                 name="systemRole"
-                defaultValue="STUDENT"
+                value={systemRole}
+                onChange={(e) =>
+                  setSystemRole(e.target.value === "SUPER_ADMIN" ? "SUPER_ADMIN" : "STUDENT")
+                }
                 className="border-border bg-surface text-text-primary mt-1 flex h-10 w-full rounded-md border px-3 text-sm"
               >
-                <option value="STUDENT">STUDENT</option>
-                {isActorSuperAdmin ? <option value="SUPER_ADMIN">SUPER_ADMIN</option> : null}
+                <option value="STUDENT">{isAr ? "طالب (Student)" : "Student"}</option>
+                {isActorSuperAdmin ? (
+                  <option value="SUPER_ADMIN">
+                    {isAr ? "مسؤول أعلى (Super Admin)" : "Super Admin"}
+                  </option>
+                ) : null}
               </select>
             </div>
             <div>
@@ -209,20 +210,102 @@ export function CreateUserDialog({
             </div>
           </div>
 
+          {/* Student Academic Fields */}
+          {systemRole === "STUDENT" ? (
+            <div className="border-border-subtle bg-surface-muted/40 grid gap-3 rounded-lg border p-3.5 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="cu-academicId">{isAr ? "الرقم الأكاديمي" : "Academic ID"}</Label>
+                <Input
+                  id="cu-academicId"
+                  name="academicId"
+                  placeholder="e.g. 20240123"
+                  maxLength={64}
+                  className="mt-1 font-mono"
+                />
+              </div>
+              <div>
+                <Label htmlFor="cu-academicYear">
+                  {isAr ? "الفرقة الدراسية" : "Academic Year"}
+                </Label>
+                <select
+                  id="cu-academicYear"
+                  name="academicYear"
+                  defaultValue=""
+                  className="border-border bg-surface text-text-primary mt-1 flex h-10 w-full rounded-md border px-3 text-sm"
+                >
+                  <option value="">{isAr ? "اختر الفرقة..." : "Select Academic Year..."}</option>
+                  {ACADEMIC_YEAR_OPTIONS.map((yr) => (
+                    <option key={yr.value} value={yr.value}>
+                      {isAr ? yr.labelAr : yr.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="cu-faculty">{isAr ? "الكلية" : "Faculty"}</Label>
+                <select
+                  id="cu-faculty"
+                  name="faculty"
+                  value={selectedFaculty}
+                  onChange={(e) => {
+                    setSelectedFaculty(e.target.value);
+                    setSelectedDepartment("");
+                  }}
+                  className="border-border bg-surface text-text-primary mt-1 flex h-10 w-full rounded-md border px-3 text-sm"
+                >
+                  <option value="">{isAr ? "اختر الكلية..." : "Select Faculty..."}</option>
+                  {FACULTIES_AND_DEPARTMENTS.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {isAr ? f.labelAr : f.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="cu-department">{isAr ? "القسم" : "Department"}</Label>
+                <select
+                  id="cu-department"
+                  name="department"
+                  value={selectedDepartment}
+                  disabled={!selectedFaculty}
+                  onChange={(e) => setSelectedDepartment(e.target.value)}
+                  className="border-border bg-surface text-text-primary mt-1 flex h-10 w-full rounded-md border px-3 text-sm disabled:opacity-60"
+                >
+                  <option value="">
+                    {selectedFaculty
+                      ? isAr
+                        ? "اختر القسم..."
+                        : "Select Department..."
+                      : isAr
+                        ? "اختر الكلية أولاً"
+                        : "Select Faculty first"}
+                  </option>
+                  {availableDepartments.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {isAr ? d.labelAr : d.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ) : null}
+
           <div>
             <div className="flex items-center justify-between">
-              <Label htmlFor="cu-password">{isAr ? "كلمة المرور *" : "Initial Password *"}</Label>
+              <Label htmlFor="cu-password">
+                {isAr ? "كلمة المرور الأولية (1 - 3) *" : "Initial Password (1–3) *"}
+              </Label>
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 onClick={() => {
-                  setPassword(generateStrongPassword());
+                  setPassword(generateSimpleInitialPassword());
                   setShowPassword(true);
                 }}
               >
                 <Sparkles className="me-1 h-3.5 w-3.5" aria-hidden="true" />
-                {isAr ? "توليد كلمة مرور قوية" : "Generate Strong Password"}
+                {isAr ? "توليد رقم (1-3)" : "Generate (1–3)"}
               </Button>
             </div>
             <div className="mt-1 flex items-center gap-2">
@@ -238,9 +321,8 @@ export function CreateUserDialog({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={12}
                   className="ps-9 font-mono"
-                  placeholder="Min 12 chars, upper, lower, digit, symbol"
+                  placeholder="1, 2, or 3"
                 />
               </div>
               <Button
@@ -273,7 +355,9 @@ export function CreateUserDialog({
               defaultChecked
               className="border-border h-4 w-4 rounded"
             />
-            {isAr ? "إجبار تغيير كلمة المرور عند الدخول" : "Force password reset on next login"}
+            {isAr
+              ? "إلزام تغيير كلمة المرور وربط تيليجرام عند أول دخول"
+              : "Require password change & Telegram link on next login"}
           </label>
 
           <DialogFooter>

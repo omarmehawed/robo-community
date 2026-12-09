@@ -355,6 +355,152 @@ export async function createMemberRecord(
   return created;
 }
 
+/**
+ * Adds an existing platform User as a Member & assigns them to a Committee
+ * (or updates/transfers their existing Member record if one already exists).
+ */
+export async function assignMemberFromUser(
+  actor: AuthPrincipal,
+  input: {
+    userId: string;
+    committeeId?: string;
+    status?: "ACTIVE" | "INACTIVE" | "ALUMNI";
+  },
+  meta: { ipAddress?: string | null; userAgent?: string | null },
+) {
+  assertPermission(actor, PERMISSIONS.MEMBERS_CREATE);
+
+  const userId = input.userId.trim();
+  if (!userId) {
+    throw new ValidationError("Please search and select an existing user via @ mention.");
+  }
+
+  const committeeId = input.committeeId?.trim() || null;
+  const status = input.status ?? "ACTIVE";
+  if (committeeId && status !== "ACTIVE") {
+    throw new ConflictError("Inactive or Alumni members cannot be assigned an active committee.");
+  }
+
+  const prisma = getPrismaClient();
+  const [user, existingMember, committeeMemberRole] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        phone: true,
+        academicId: true,
+      },
+    }),
+    prisma.member.findUnique({
+      where: { userId },
+      include: { committeeMemberships: { where: { endedAt: null }, take: 1 } },
+    }),
+    prisma.functionalRole.findUnique({ where: { key: FunctionalRoleKey.COMMITTEE_MEMBER } }),
+  ]);
+
+  if (!user) {
+    throw new NotFoundError("Selected user not found.");
+  }
+
+  const now = new Date();
+  const result = await prisma.$transaction(async (tx) => {
+    let member = existingMember;
+    if (!member) {
+      const code = `ROBO-${user.username.slice(0, 8).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+      const created = await tx.member.create({
+        data: {
+          userId: user.id,
+          memberCode: code.slice(0, 32),
+          fullNameEn: user.displayName,
+          fullNameAr: user.displayName,
+          phone: user.phone ?? null,
+          universityId: user.academicId ?? null,
+          status,
+        },
+        include: { committeeMemberships: { where: { endedAt: null }, take: 1 } },
+      });
+      await tx.membershipStatusHistory.create({
+        data: {
+          memberId: created.id,
+          previousStatus: null,
+          newStatus: status,
+          changedById: actor.userId,
+          reason: "Added to community from Users directory",
+        },
+      });
+      member = created;
+    } else if (member.status !== status) {
+      await tx.member.update({ where: { id: member.id }, data: { status } });
+      await tx.membershipStatusHistory.create({
+        data: {
+          memberId: member.id,
+          previousStatus: member.status,
+          newStatus: status,
+          changedById: actor.userId,
+          reason: "Updated membership status during community assignment",
+        },
+      });
+    }
+
+    if (committeeId) {
+      const currentCommitteeId = member.committeeMemberships[0]?.committeeId ?? null;
+      if (currentCommitteeId !== committeeId) {
+        if (currentCommitteeId) {
+          await tx.committeeMembership.updateMany({
+            where: { memberId: member.id, endedAt: null },
+            data: { endedAt: now, reason: "Reassigned via @ mention" },
+          });
+        }
+        await tx.committeeMembership.create({
+          data: {
+            memberId: member.id,
+            committeeId,
+            assignedById: actor.userId,
+            reason: "Assigned via @ mention from Users",
+          },
+        });
+      }
+
+      if (status === "ACTIVE" && committeeMemberRole) {
+        const activeRole = await tx.functionalRoleAssignment.findFirst({
+          where: { memberId: member.id, endedAt: null },
+          select: { id: true },
+        });
+        if (!activeRole) {
+          await tx.functionalRoleAssignment.create({
+            data: {
+              memberId: member.id,
+              userId: user.id,
+              functionalRoleId: committeeMemberRole.id,
+              roleKey: FunctionalRoleKey.COMMITTEE_MEMBER,
+              committeeId,
+              assignedById: actor.userId,
+              notes: "Assigned as committee member via @ mention",
+            },
+          });
+        }
+      }
+    }
+
+    return member;
+  });
+
+  await recordAuditEvent({
+    actorUserId: actor.userId,
+    action: existingMember ? "MEMBER_UPDATED" : "MEMBER_CREATED",
+    targetType: "Member",
+    targetId: result.id,
+    result: AuditResult.SUCCESS,
+    ipAddress: meta.ipAddress ?? null,
+    userAgent: meta.userAgent ?? null,
+    metadata: { userId: user.id, committeeId, status },
+  });
+
+  return result;
+}
+
 export async function updateMemberRecord(
   actor: AuthPrincipal,
   memberId: string,

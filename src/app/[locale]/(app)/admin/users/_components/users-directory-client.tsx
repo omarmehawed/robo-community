@@ -3,6 +3,7 @@
 import {
   ArrowUpDown,
   Download,
+  FileSpreadsheet,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -223,6 +224,12 @@ export function UsersDirectoryClient({
               committees={committees}
               functionalRoles={functionalRoles}
             />
+            <Link href={`/${locale}/admin/users/import`}>
+              <Button type="button" size="sm" variant="outline" className="gap-1.5">
+                <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                {isAr ? "استيراد مستخدمين" : "Import Users"}
+              </Button>
+            </Link>
             <Button
               type="button"
               size="sm"

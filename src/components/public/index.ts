@@ -5,4 +5,5 @@ export { PublicFooter, type PublicFooterProps } from "./public-footer";
 export { PublicHeader, type PublicHeaderProps } from "./public-header";
 export { PublicPageHero, type PublicPageHeroProps } from "./public-page-hero";
 export { PublicProviders, type PublicProvidersProps } from "./public-providers";
+export { RoboBoardSection, type RoboBoardLeaderItem } from "./robo-board-section";
 export { ShareButton, type ShareButtonProps } from "./share-button";
