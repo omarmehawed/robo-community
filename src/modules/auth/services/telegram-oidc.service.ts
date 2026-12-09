@@ -10,7 +10,6 @@ import {
 } from "node:crypto";
 import { AccountStatus, AuditResult, NotificationCategory } from "@/generated/prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
-import { getBaseUrl } from "@/lib/seo/metadata";
 import { parseUserAgentSummary } from "@/lib/user-agent";
 import { recordAuditEvent } from "@/modules/audit";
 import { can, PERMISSIONS } from "@/modules/rbac";
@@ -34,21 +33,47 @@ export function buildPkceChallenge(verifier: string): string {
   return createHash("sha256").update(verifier).digest("base64url");
 }
 
-async function getTelegramOidcConfig(): Promise<{
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
-} | null> {
-  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
-  const clientId = process.env.TELEGRAM_OIDC_CLIENT_ID?.trim() || runtime?.botTelegramId || "";
-  const clientSecret = process.env.TELEGRAM_OIDC_CLIENT_SECRET?.trim() || "";
-  if (!clientId || !clientSecret || !runtime) {
-    return null;
+const TELEGRAM_OIDC_CALLBACK_PATH = "/api/auth/telegram/callback";
+
+export function resolveTelegramOidcRedirectUri():
+  { ok: true; redirectUri: string } | { ok: false; errorCode: "APP_URL_UNCONFIGURED" } {
+  const rawBase = process.env.APP_URL?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim() || "";
+  if (!rawBase) {
+    return { ok: false, errorCode: "APP_URL_UNCONFIGURED" };
   }
-  const base = getBaseUrl().replace(/\/$/, "");
-  const redirectUri =
-    process.env.TELEGRAM_OIDC_REDIRECT_URI?.trim() || `${base}/api/auth/telegram/callback`;
-  return { clientId, clientSecret, redirectUri };
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawBase);
+  } catch {
+    return { ok: false, errorCode: "APP_URL_UNCONFIGURED" };
+  }
+
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
+    return { ok: false, errorCode: "APP_URL_UNCONFIGURED" };
+  }
+
+  const normalizedPath = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, "");
+  const normalizedBase = `${parsed.origin}${normalizedPath}`.replace(/\/+$/, "");
+  return { ok: true, redirectUri: `${normalizedBase}${TELEGRAM_OIDC_CALLBACK_PATH}` };
+}
+
+async function getTelegramOidcConfig(): Promise<
+  | { ok: true; clientId: string; clientSecret: string; redirectUri: string }
+  | { ok: false; errorCode: "TELEGRAM_OIDC_UNCONFIGURED" | "APP_URL_UNCONFIGURED" }
+> {
+  const clientId = process.env.TELEGRAM_OIDC_CLIENT_ID?.trim() || "";
+  const clientSecret = process.env.TELEGRAM_OIDC_CLIENT_SECRET?.trim() || "";
+  if (!clientId || !clientSecret) {
+    return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
+  }
+
+  const resolved = resolveTelegramOidcRedirectUri();
+  if (!resolved.ok) {
+    return resolved;
+  }
+
+  return { ok: true, clientId, clientSecret, redirectUri: resolved.redirectUri };
 }
 
 export async function startTelegramOidcLogin(
@@ -61,57 +86,37 @@ export async function startTelegramOidcLogin(
       : `/${locale}/workspace`;
 
   const cfg = await getTelegramOidcConfig();
-  if (cfg) {
-    const state = randomBytes(32).toString("base64url");
-    const nonce = randomBytes(24).toString("base64url");
-    const codeVerifier = randomBytes(48).toString("base64url");
-    const codeChallenge = buildPkceChallenge(codeVerifier);
-
-    await getPrismaClient().telegramOidcState.create({
-      data: {
-        state,
-        nonce,
-        codeVerifier,
-        locale,
-        nextPath: safeNext,
-        expiresAt: new Date(Date.now() + STATE_TTL_MS),
-      },
-    });
-
-    const url = new URL(TELEGRAM_OIDC_AUTH_URL);
-    url.searchParams.set("client_id", cfg.clientId);
-    url.searchParams.set("redirect_uri", cfg.redirectUri);
-    url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", "openid profile");
-    url.searchParams.set("state", state);
-    url.searchParams.set("nonce", nonce);
-    url.searchParams.set("code_challenge", codeChallenge);
-    url.searchParams.set("code_challenge_method", "S256");
-
-    return { ok: true, authorizeUrl: url.toString() };
+  if (!cfg.ok) {
+    return { ok: false, errorCode: cfg.errorCode };
   }
 
-  // Official Telegram Login (oauth.telegram.org) using bot_id + APP_URL origin (no OIDC secret required)
-  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
-  const botId = runtime?.botTelegramId || runtime?.botToken.split(":")[0]?.trim() || "";
-  if (!runtime || !botId || !/^\d+$/.test(botId)) {
-    return { ok: false, errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
-  }
+  const state = randomBytes(32).toString("base64url");
+  const nonce = randomBytes(24).toString("base64url");
+  const codeVerifier = randomBytes(48).toString("base64url");
+  const codeChallenge = buildPkceChallenge(codeVerifier);
 
-  const origin = (process.env.APP_URL?.trim() || getBaseUrl()).replace(/\/$/, "");
-  const returnTo = `${origin}/${locale}/login${
-    nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
-      ? `?next=${encodeURIComponent(safeNext)}`
-      : ""
-  }`;
+  await getPrismaClient().telegramOidcState.create({
+    data: {
+      state,
+      nonce,
+      codeVerifier,
+      locale,
+      nextPath: safeNext,
+      expiresAt: new Date(Date.now() + STATE_TTL_MS),
+    },
+  });
 
-  const authUrl = new URL(TELEGRAM_OIDC_AUTH_URL);
-  authUrl.searchParams.set("bot_id", botId);
-  authUrl.searchParams.set("origin", origin);
-  authUrl.searchParams.set("request_access", "write");
-  authUrl.searchParams.set("return_to", returnTo);
+  const url = new URL(TELEGRAM_OIDC_AUTH_URL);
+  url.searchParams.set("client_id", cfg.clientId);
+  url.searchParams.set("redirect_uri", cfg.redirectUri);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "openid profile");
+  url.searchParams.set("state", state);
+  url.searchParams.set("nonce", nonce);
+  url.searchParams.set("code_challenge", codeChallenge);
+  url.searchParams.set("code_challenge_method", "S256");
 
-  return { ok: true, authorizeUrl: authUrl.toString() };
+  return { ok: true, authorizeUrl: url.toString() };
 }
 
 interface JwkKey {
@@ -204,8 +209,8 @@ export async function completeTelegramOidcCallback(
   { ok: true; redirectTo: string } | { ok: false; locale: "en" | "ar"; errorCode: string }
 > {
   const cfg = await getTelegramOidcConfig();
-  if (!cfg) {
-    return { ok: false, locale: "en", errorCode: "TELEGRAM_OIDC_UNCONFIGURED" };
+  if (!cfg.ok) {
+    return { ok: false, locale: "en", errorCode: cfg.errorCode };
   }
 
   const prisma = getPrismaClient();

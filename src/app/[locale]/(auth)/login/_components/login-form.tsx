@@ -26,8 +26,12 @@ function getTelegramErrorMessage(code: string, isAr: boolean): string {
         : "This Telegram account is not connected to an account in the system.";
     case "TELEGRAM_OIDC_UNCONFIGURED":
       return isAr
-        ? "تسجيل الدخول عبر تيليجرام غير مفعّل بعد على الخادم (يرجى ضبط متغيرات TELEGRAM_OIDC_*)."
-        : "Login with Telegram is not yet configured on the server (TELEGRAM_OIDC_* env variables required).";
+        ? "تسجيل الدخول عبر تيليجرام غير مفعّل بعد على الخادم (يرجى ضبط TELEGRAM_OIDC_CLIENT_ID و TELEGRAM_OIDC_CLIENT_SECRET)."
+        : "Login with Telegram is not yet configured on the server (TELEGRAM_OIDC_CLIENT_ID and TELEGRAM_OIDC_CLIENT_SECRET required).";
+    case "APP_URL_UNCONFIGURED":
+      return isAr
+        ? "عنوان التطبيق (APP_URL أو NEXT_PUBLIC_APP_URL) غير مضبوط أو غير صالح على الخادم."
+        : "Application base URL (APP_URL or NEXT_PUBLIC_APP_URL) is missing or invalid on the server.";
     case "TELEGRAM_OIDC_REPLAYED":
     case "TELEGRAM_OIDC_INVALID_STATE":
       return isAr
