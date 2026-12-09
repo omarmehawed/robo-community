@@ -531,7 +531,7 @@ async function processTelegramUpdateObject(
   if (loginMatch && fromIdNum && chatIdNum) {
     const loginCode = loginMatch[1]!.toUpperCase();
     const tgChatId = BigInt(chatIdNum);
-    const tgUserId = BigInt(fromIdNum);
+    const tgUserId = String(fromIdNum);
     const loginState = await prisma.telegramOidcState.findUnique({
       where: { state: loginCode },
     });
@@ -626,7 +626,7 @@ async function processTelegramUpdateObject(
     const codeHash = crypto.createHash("sha256").update(codeMatch[1]!.toUpperCase()).digest("hex");
     const codeRow = await prisma.telegramLinkCode.findUnique({ where: { codeHash } });
     const tgChatId = BigInt(chatIdNum);
-    const tgUserId = BigInt(fromIdNum);
+    const tgUserId = String(fromIdNum);
 
     if (!codeRow || codeRow.usedAt || codeRow.expiresAt <= new Date()) {
       const expiredHtml = [
@@ -687,6 +687,7 @@ async function processTelegramUpdateObject(
         },
         update: {
           telegramUserId: tgUserId,
+          telegramOidcSub: null,
           telegramChatId: tgChatId,
           telegramUsernameSnapshot: update.message?.from?.username ?? null,
           unlinkedAt: null,

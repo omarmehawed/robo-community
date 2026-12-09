@@ -1553,7 +1553,8 @@ model TelegramDestination {
 model TelegramMemberLink {
   id                       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId                   String    @unique @map("user_id") @db.Uuid
-  telegramUserId           BigInt    @unique @map("telegram_user_id")
+  telegramUserId           String    @unique @map("telegram_user_id") @db.Text
+  telegramOidcSub          String?   @unique @map("telegram_oidc_sub") @db.Text
   telegramChatId           BigInt    @map("telegram_chat_id")
   telegramUsernameSnapshot String?   @map("telegram_username_snapshot") @db.VarChar(64)
   linkedAt                 DateTime  @default(now()) @map("linked_at") @db.Timestamptz(3)

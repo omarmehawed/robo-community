@@ -136,7 +136,7 @@ async function verifyTelegramIdToken(
   idToken: string,
   expectedAud: string,
   expectedNonce: string,
-): Promise<{ sub: string } | null> {
+): Promise<{ sub: string; telegramId: string | null } | null> {
   const parts = idToken.split(".");
   if (parts.length !== 3) return null;
   const [headerB64, payloadB64, sigB64] = parts as [string, string, string];
@@ -147,7 +147,8 @@ async function verifyTelegramIdToken(
     aud?: string | string[];
     exp?: number;
     nonce?: string;
-    sub?: string;
+    sub?: string | number;
+    id?: string | number;
   };
   try {
     header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8")) as {
@@ -159,7 +160,8 @@ async function verifyTelegramIdToken(
       aud?: string | string[];
       exp?: number;
       nonce?: string;
-      sub?: string;
+      sub?: string | number;
+      id?: string | number;
     };
   } catch {
     return null;
@@ -173,7 +175,14 @@ async function verifyTelegramIdToken(
   if (!audMatches) return null;
   if (!payload.exp || payload.exp * 1000 <= Date.now()) return null;
   if (payload.nonce !== expectedNonce) return null;
-  if (!payload.sub || !/^\d+$/.test(String(payload.sub))) return null;
+
+  const sub = payload.sub !== undefined && payload.sub !== null ? String(payload.sub).trim() : "";
+  if (!sub || !/^[a-zA-Z0-9._-]{1,128}$/.test(sub)) return null;
+
+  const telegramId =
+    payload.id !== undefined && payload.id !== null && /^\d+$/.test(String(payload.id).trim())
+      ? String(payload.id).trim()
+      : null;
 
   // Fetch official Telegram JWKS and verify cryptographic signature
   const jwksRes = await fetch(TELEGRAM_OIDC_JWKS_URL, {
@@ -200,7 +209,7 @@ async function verifyTelegramIdToken(
     return null;
   }
 
-  return { sub: String(payload.sub) };
+  return { sub, telegramId };
 }
 
 export type TelegramOidcStage =
@@ -337,10 +346,18 @@ export async function completeTelegramOidcCallback(
     stage = "id_token_validated";
     logger.info("Telegram OIDC stage", { correlationId: cid, stage });
 
-    // Strictly match ONLY an existing verified active TelegramMemberLink (never auto-create or auto-link!)
-    const link = await prisma.telegramMemberLink.findUnique({
-      where: { telegramUserId: BigInt(verified.sub) },
+    // Strictly match ONLY an existing verified active TelegramMemberLink (never auto-create or auto-link!).
+    // Check by OIDC `sub` first, then by Telegram numeric `id` claim (if provided by `profile` scope),
+    // preserving exact String representations without BigInt/Number overflow.
+    let link = await prisma.telegramMemberLink.findUnique({
+      where: { telegramOidcSub: verified.sub },
     });
+
+    if (!link && verified.telegramId) {
+      link = await prisma.telegramMemberLink.findUnique({
+        where: { telegramUserId: verified.telegramId },
+      });
+    }
 
     if (!link || link.unlinkedAt !== null) {
       await recordAuditEvent({
@@ -353,6 +370,13 @@ export async function completeTelegramOidcCallback(
       });
       logger.info("Telegram OIDC account not linked", { correlationId: cid, stage });
       return { ok: false, locale, errorCode: "TELEGRAM_NOT_LINKED" };
+    }
+
+    if (link.telegramOidcSub !== verified.sub) {
+      await prisma.telegramMemberLink.update({
+        where: { id: link.id },
+        data: { telegramOidcSub: verified.sub },
+      });
     }
 
     stage = "telegram_account_matched";
@@ -544,7 +568,7 @@ export async function verifyTelegramWidgetPayloadAndLogin(
 
   const prisma = getPrismaClient();
   const link = await prisma.telegramMemberLink.findUnique({
-    where: { telegramUserId: BigInt(rawId) },
+    where: { telegramUserId: rawId },
   });
 
   if (!link || link.unlinkedAt !== null) {

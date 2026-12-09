@@ -408,7 +408,7 @@ export async function adminUnlinkTelegramAccount(
 
   await prisma.telegramMemberLink.update({
     where: { id: link.id },
-    data: { unlinkedAt: new Date() },
+    data: { unlinkedAt: new Date(), telegramOidcSub: null },
   });
 
   await recordAuditEvent({

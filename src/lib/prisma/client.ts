@@ -5,7 +5,7 @@ import { getServerEnv } from "@/config/env.server";
 import { PrismaClient } from "@/generated/prisma/client";
 import { DatabaseError } from "@/lib/errors";
 
-const PRISMA_SCHEMA_REV = "0021";
+const PRISMA_SCHEMA_REV = "0022";
 
 interface GlobalPrismaStore {
   prisma?: PrismaClient;

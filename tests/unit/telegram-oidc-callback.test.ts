@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   telegramOidcStateFindUnique: vi.fn(),
   telegramOidcStateUpdateMany: vi.fn(),
   telegramMemberLinkFindUnique: vi.fn(),
+  telegramMemberLinkUpdate: vi.fn(),
   userFindUnique: vi.fn(),
   userUpdate: vi.fn(),
   createSession: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     telegramMemberLink: {
       findUnique: mocks.telegramMemberLinkFindUnique,
+      update: mocks.telegramMemberLinkUpdate,
     },
     user: {
       findUnique: mocks.userFindUnique,
@@ -265,7 +267,7 @@ describe("Telegram OIDC Callback Flow & Error Handling", () => {
       accountStatus: "ACTIVE",
       effectiveGrants: [],
     });
-    mocks.createSession.mockRejectedValue(new Error("DB session insert failed"));
+    mocks.createSession.mockRejectedValueOnce(new Error("DB session insert failed"));
 
     const res = await completeTelegramOidcCallback("auth-code", "valid-state", {});
     expect(res).toEqual({ ok: false, locale: "en", errorCode: "TELEGRAM_OIDC_FAILED" });
@@ -289,7 +291,7 @@ describe("Telegram OIDC Callback Flow & Error Handling", () => {
       username: "member1",
       status: "ACTIVE",
     });
-    mocks.buildAuthPrincipalForUser.mockRejectedValue(new Error("RBAC query failed"));
+    mocks.buildAuthPrincipalForUser.mockRejectedValueOnce(new Error("RBAC query failed"));
 
     const res = await completeTelegramOidcCallback("auth-code", "valid-state", {});
     expect(res).toEqual({ ok: false, locale: "en", errorCode: "TELEGRAM_OIDC_FAILED" });
@@ -312,7 +314,7 @@ describe("Telegram OIDC Callback Flow & Error Handling", () => {
   });
 
   it("callback route redirects safely on unexpected error instead of returning HTTP 500", async () => {
-    mocks.telegramOidcStateFindUnique.mockRejectedValue(new Error("Unexpected DB outage"));
+    mocks.telegramOidcStateFindUnique.mockRejectedValueOnce(new Error("Unexpected DB outage"));
     const req = new NextRequest(
       "https://robo-community.vercel.app/api/auth/telegram/callback?code=c1&state=s1",
     );
@@ -321,5 +323,59 @@ describe("Telegram OIDC Callback Flow & Error Handling", () => {
     expect(response.headers.get("location")).toBe(
       "https://robo-community.vercel.app/en/login?tg_error=TELEGRAM_OIDC_FAILED",
     );
+  });
+
+  it("handles oversized >64-bit BIGINT Telegram OIDC sub without precision loss and binds via id claim", async () => {
+    const oversizedSub = "11870219716579563635";
+    const telegramNumericId = "8761830406";
+    mockValidState();
+    mockFetchSuccess(makeSignedIdToken({ sub: oversizedSub, id: telegramNumericId }));
+
+    // 1st lookup by telegramOidcSub returns null; 2nd lookup by telegramUserId returns the linked account
+    mocks.telegramMemberLinkFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: "link-1",
+      userId: "user-1",
+      telegramUserId: telegramNumericId,
+      telegramOidcSub: null,
+      unlinkedAt: null,
+    });
+    mocks.userFindUnique.mockResolvedValue({
+      id: "user-1",
+      displayName: "Omar",
+      username: "omar",
+      status: "ACTIVE",
+    });
+    mocks.buildAuthPrincipalForUser.mockResolvedValue({
+      userId: "user-1",
+      systemRole: "STUDENT",
+      accountStatus: "ACTIVE",
+      effectiveGrants: [],
+    });
+
+    const res = await completeTelegramOidcCallback("auth-code", "valid-state", {});
+    expect(res).toEqual({ ok: true, redirectTo: "/en/workspace" });
+    expect(mocks.telegramMemberLinkFindUnique).toHaveBeenNthCalledWith(1, {
+      where: { telegramOidcSub: oversizedSub },
+    });
+    expect(mocks.telegramMemberLinkFindUnique).toHaveBeenNthCalledWith(2, {
+      where: { telegramUserId: telegramNumericId },
+    });
+    expect(mocks.telegramMemberLinkUpdate).toHaveBeenCalledWith({
+      where: { id: "link-1" },
+      data: { telegramOidcSub: oversizedSub },
+    });
+  });
+
+  it("rejects empty or invalid sub claims safely", async () => {
+    mockValidState();
+    mockFetchSuccess(makeSignedIdToken({ sub: "" }));
+
+    const res = await completeTelegramOidcCallback("auth-code", "valid-state", {});
+    expect(res).toEqual({
+      ok: false,
+      locale: "en",
+      errorCode: "TELEGRAM_OIDC_SIGNATURE_INVALID",
+    });
+    expect(mocks.telegramMemberLinkFindUnique).not.toHaveBeenCalled();
   });
 });
