@@ -167,7 +167,7 @@ export default async function AdminTelegramPage({ params }: PageProps) {
           </Badge>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <div className="border-border-subtle bg-surface-muted/40 grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
+          <div className="border-border-subtle bg-surface-muted/40 grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <p className="text-text-muted text-xs font-medium">
                 {isAr ? "رمز البوت (TELEGRAM_BOT_TOKEN)" : "Bot Token (TELEGRAM_BOT_TOKEN)"}
@@ -198,6 +198,14 @@ export default async function AdminTelegramPage({ params }: PageProps) {
               </p>
               <p className="text-brand-primary mt-1 text-sm font-semibold">
                 {data.configSummary.botDisplayName ?? "—"}
+              </p>
+            </div>
+            <div>
+              <p className="text-text-muted text-xs font-medium">
+                {isAr ? "عنوان Webhook" : "Registered Webhook"}
+              </p>
+              <p className="text-text-secondary mt-1 truncate font-mono text-xs">
+                {data.configSummary.webhookUrl ?? (isAr ? "غير مسجّل" : "Not registered")}
               </p>
             </div>
           </div>

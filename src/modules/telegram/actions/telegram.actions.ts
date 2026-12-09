@@ -26,9 +26,12 @@ import { disconnectTelegramBot } from "../services/telegram-config.service";
 async function getMeta() {
   const h = await headers();
   const forwarded = h.get("x-forwarded-for");
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const host = h.get("x-forwarded-host") ?? h.get("host");
   return {
     ipAddress: forwarded ? (forwarded.split(",")[0]?.trim() ?? null) : h.get("x-real-ip"),
     userAgent: h.get("user-agent"),
+    origin: host ? `${proto}://${host}` : null,
   };
 }
 
@@ -358,7 +361,8 @@ export async function generateLinkCodeAction(
   if (!authCtx) redirect(`/${locale}/login`);
 
   try {
-    const res = await generateMemberTelegramLinkCode(authCtx);
+    const meta = await getMeta();
+    const res = await generateMemberTelegramLinkCode(authCtx, meta.origin);
     return { status: "success", linkCode: res.rawCode };
   } catch (error) {
     return {
@@ -379,6 +383,7 @@ export async function unlinkTelegramAction(
   try {
     await unlinkMemberTelegram(authCtx, authCtx.userId, await getMeta());
     revalidatePath(`/${locale}/workspace/notifications`);
+    revalidatePath(`/${locale}/settings`);
     return { status: "success" };
   } catch (error) {
     return {

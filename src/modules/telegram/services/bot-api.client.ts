@@ -142,6 +142,29 @@ export function deleteTelegramWebhook(botToken: string, apiBaseUrl?: string) {
   return callTelegramBotApi<boolean>(botToken, "deleteWebhook", {}, apiBaseUrl);
 }
 
+export interface TelegramUpdateItem {
+  update_id: number;
+  message?: {
+    text?: string;
+    from?: { id?: number; username?: string };
+    chat?: { id?: number; type?: string };
+  };
+}
+
+export function getTelegramUpdates(botToken: string, offset?: number, apiBaseUrl?: string) {
+  return callTelegramBotApi<TelegramUpdateItem[]>(
+    botToken,
+    "getUpdates",
+    {
+      ...(offset !== undefined ? { offset } : {}),
+      limit: 20,
+      timeout: 0,
+      allowed_updates: ["message"],
+    },
+    apiBaseUrl,
+  );
+}
+
 export function sendTelegramMessage(
   botToken: string,
   chatId: string | number | bigint,

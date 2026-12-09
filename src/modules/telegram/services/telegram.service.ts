@@ -25,9 +25,11 @@ import { type AuthPrincipal, assertPermission, PERMISSIONS } from "@/modules/rba
 import {
   deleteTelegramWebhook,
   getTelegramBotMe,
+  getTelegramUpdates,
   getTelegramWebhookInfo,
   sendTelegramMessage,
   setTelegramWebhook,
+  type TelegramUpdateItem,
 } from "./bot-api.client";
 import { enqueueTelegramDelivery, processTelegramOutboxBatch } from "./outbox.service";
 import {
@@ -163,10 +165,113 @@ export async function testTelegramBotConnection(
   return updated;
 }
 
+function deriveTelegramWebhookSecret(botToken: string): string {
+  const env = getServerEnv();
+  const explicit = env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (explicit) return explicit;
+  return crypto
+    .createHmac("sha256", botToken)
+    .update("robo-telegram-webhook-v1")
+    .digest("hex")
+    .slice(0, 48);
+}
+
+function isPublicHttpsOrigin(urlStr: string | null | undefined): string | null {
+  if (!urlStr) return null;
+  try {
+    const u = new URL(urlStr.trim());
+    if (u.protocol !== "https:") return null;
+    if (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "0.0.0.0") {
+      return null;
+    }
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function resolvePublicHttpsOrigin(originOverride?: string | null): string | null {
+  const fromReq = isPublicHttpsOrigin(originOverride);
+  if (fromReq) return fromReq;
+
+  const env = getServerEnv();
+  const fromAppUrl = isPublicHttpsOrigin(env.APP_URL);
+  if (fromAppUrl) return fromAppUrl;
+
+  const prodUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prodUrl) {
+    const normalized = isPublicHttpsOrigin(
+      prodUrl.startsWith("http") ? prodUrl : `https://${prodUrl}`,
+    );
+    if (normalized) return normalized;
+  }
+
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) {
+    const normalized = isPublicHttpsOrigin(
+      vercelUrl.startsWith("http") ? vercelUrl : `https://${vercelUrl}`,
+    );
+    if (normalized) return normalized;
+  }
+
+  return null;
+}
+
+/**
+ * Ensures Telegram's webhook is registered to the active HTTPS deployment URL
+ * using the matching derived secret token. Never fails silently on explicit calls,
+ * and safely no-ops on local HTTP environments where Telegram webhooks are not supported.
+ */
+export async function ensureTelegramWebhookSynced(
+  originOverride?: string | null,
+  options?: { force?: boolean },
+): Promise<{ synced: boolean; webhookUrl: string | null; reason?: string }> {
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  if (!runtime) {
+    return { synced: false, webhookUrl: null, reason: "BOT_TOKEN_MISSING" };
+  }
+
+  const httpsOrigin = resolvePublicHttpsOrigin(originOverride);
+  if (!httpsOrigin) {
+    return { synced: false, webhookUrl: runtime.webhookUrl, reason: "NON_HTTPS_ORIGIN" };
+  }
+
+  const desiredUrl = `${httpsOrigin}/api/webhooks/telegram`;
+  const secret = deriveTelegramWebhookSecret(runtime.botToken);
+
+  if (!options?.force && runtime.webhookUrl === desiredUrl) {
+    const whInfo = await getTelegramWebhookInfo(runtime.botToken, runtime.apiBaseUrl);
+    if (whInfo.ok && whInfo.result?.url === desiredUrl && !whInfo.result.last_error_message) {
+      return { synced: true, webhookUrl: desiredUrl };
+    }
+  }
+
+  const res = await setTelegramWebhook(runtime.botToken, desiredUrl, secret, runtime.apiBaseUrl);
+  if (!res.ok) {
+    return {
+      synced: false,
+      webhookUrl: runtime.webhookUrl,
+      reason: res.safeErrorMessage ?? "SET_WEBHOOK_FAILED",
+    };
+  }
+
+  await getPrismaClient().telegramBotConfig.update({
+    where: { id: runtime.configId },
+    data: {
+      webhookUrl: desiredUrl,
+      connectionStatus: "CONNECTED",
+      lastHealthCheckAt: new Date(),
+      lastHealthError: null,
+    },
+  });
+
+  return { synced: true, webhookUrl: desiredUrl };
+}
+
 export async function configureTelegramWebhook(
   actor: AuthPrincipal,
   actionType: "REGISTER" | "REMOVE",
-  meta: { ipAddress?: string | null; userAgent?: string | null },
+  meta: { ipAddress?: string | null; userAgent?: string | null; origin?: string | null },
 ) {
   assertPermission(actor, PERMISSIONS.TELEGRAM_WEBHOOK_MANAGE);
   const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
@@ -185,21 +290,25 @@ export async function configureTelegramWebhook(
       data: { webhookUrl: null },
     });
   } else {
-    const env = getServerEnv();
-    const webhookUrl = `${env.APP_URL.replace(/\/$/, "")}/api/webhooks/telegram`;
-    const secret =
-      env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
-      crypto
-        .createHmac("sha256", botToken)
-        .update("robo-telegram-webhook-v1")
-        .digest("hex")
-        .slice(0, 48);
+    const httpsOrigin = resolvePublicHttpsOrigin(meta.origin);
+    if (!httpsOrigin) {
+      throw new ValidationError(
+        "Telegram webhooks require a public HTTPS URL (e.g. https://robo-community.vercel.app). Locally, pressing Start + Verify works via direct sync.",
+      );
+    }
+    const webhookUrl = `${httpsOrigin}/api/webhooks/telegram`;
+    const secret = deriveTelegramWebhookSecret(botToken);
     const res = await setTelegramWebhook(botToken, webhookUrl, secret, runtime.apiBaseUrl);
     if (!res.ok) throw new ValidationError(res.safeErrorMessage ?? "Failed to register webhook.");
 
     await prisma.telegramBotConfig.update({
       where: { id: runtime.configId },
-      data: { webhookUrl },
+      data: {
+        webhookUrl,
+        connectionStatus: "CONNECTED",
+        lastHealthCheckAt: new Date(),
+        lastHealthError: null,
+      },
     });
   }
 
@@ -332,13 +441,16 @@ export async function sendAdminTestMessage(
   }
 }
 
-export async function generateMemberTelegramLinkCode(actor: AuthPrincipal) {
+export async function generateMemberTelegramLinkCode(
+  actor: AuthPrincipal,
+  originOverride?: string | null,
+) {
   const prisma = getPrismaClient();
   const recentCount = await prisma.telegramLinkCode.count({
     where: { userId: actor.userId, createdAt: { gte: new Date(Date.now() - 15 * 60_000) } },
   });
-  if (recentCount >= 5) {
-    throw new ConflictError("Too many linking codes generated recently. Please wait 15 minutes.");
+  if (recentCount >= 20) {
+    throw new ConflictError("Too many linking attempts recently. Please wait 15 minutes.");
   }
 
   const rawCode = `ROBO-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
@@ -348,6 +460,9 @@ export async function generateMemberTelegramLinkCode(actor: AuthPrincipal) {
   await prisma.telegramLinkCode.create({
     data: { userId: actor.userId, codeHash, expiresAt },
   });
+
+  // Automatically ensure webhook is registered on HTTPS deployments (non-blocking if offline)
+  await ensureTelegramWebhookSynced(originOverride).catch(() => {});
 
   return { rawCode, expiresAt };
 }
@@ -374,6 +489,156 @@ export async function unlinkMemberTelegram(
   });
 }
 
+async function processTelegramUpdateObject(
+  runtime: { configId: string; botToken: string; apiBaseUrl: string },
+  update: TelegramUpdateItem,
+): Promise<boolean> {
+  if (typeof update?.update_id !== "number") {
+    return false;
+  }
+
+  const prisma = getPrismaClient();
+  const updateIdBigInt = BigInt(update.update_id);
+  const dup = await prisma.telegramProcessedUpdate.findUnique({
+    where: { updateId: updateIdBigInt },
+  });
+  if (dup) return false;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.telegramProcessedUpdate.create({
+      data: { updateId: updateIdBigInt, updateType: update.message ? "message" : "other" },
+    });
+    await tx.telegramBotConfig.update({
+      where: { id: runtime.configId },
+      data: { lastWebhookUpdateAt: new Date() },
+    });
+  });
+
+  const text = update.message?.text?.trim() ?? "";
+  const chatIdNum = update.message?.chat?.id;
+  const fromIdNum = update.message?.from?.id;
+
+  // Match `/start ROBO-XXXXXXXX`, `/start@bot ROBO-XXXXXXXX`, `/link ROBO-XXXXXXXX`, or raw `ROBO-XXXXXXXX`
+  const codeMatch =
+    text.match(/^\/(?:start|link)(?:@[a-z0-9_]+)?\s+(ROBO-[a-f0-9]{8})$/i) ??
+    text.match(/^(ROBO-[a-f0-9]{8})$/i);
+
+  if (codeMatch && fromIdNum && chatIdNum) {
+    const codeHash = crypto.createHash("sha256").update(codeMatch[1]!.toUpperCase()).digest("hex");
+    const codeRow = await prisma.telegramLinkCode.findUnique({ where: { codeHash } });
+    const tgChatId = BigInt(chatIdNum);
+    const tgUserId = BigInt(fromIdNum);
+
+    if (!codeRow || codeRow.usedAt || codeRow.expiresAt <= new Date()) {
+      const expiredHtml = [
+        `<b>انتهت صلاحية رمز الربط أو تم استخدامه مسبقاً.</b>`,
+        `افتح إعدادات الحساب في منصة ROBO واضغط <b>ربط حساب تيليجرام</b> للحصول على رابط جديد.`,
+        ``,
+        `<b>This link code is invalid, expired, or already used.</b>`,
+        `Open Account Settings in ROBO and click <b>Connect Telegram</b> again.`,
+      ].join("\n");
+      await sendTelegramMessage(runtime.botToken, tgChatId, expiredHtml, runtime.apiBaseUrl).catch(
+        () => {},
+      );
+      return true;
+    }
+
+    const existingOwner = await prisma.telegramMemberLink.findUnique({
+      where: { telegramUserId: tgUserId },
+      select: { id: true, userId: true, unlinkedAt: true },
+    });
+
+    if (
+      existingOwner &&
+      existingOwner.userId !== codeRow.userId &&
+      existingOwner.unlinkedAt === null
+    ) {
+      const conflictHtml = [
+        `<b>حساب تيليجرام هذا مرتبط بالفعل بحساب ROBO آخر.</b>`,
+        `يرجى فصله أولاً قبل ربطه بحساب جديد.`,
+        ``,
+        `<b>This Telegram account is already linked to another ROBO account.</b>`,
+        `Please unlink the existing connection first.`,
+      ].join("\n");
+      await sendTelegramMessage(runtime.botToken, tgChatId, conflictHtml, runtime.apiBaseUrl).catch(
+        () => {},
+      );
+      return true;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (
+        existingOwner &&
+        existingOwner.userId !== codeRow.userId &&
+        existingOwner.unlinkedAt !== null
+      ) {
+        await tx.telegramMemberLink.delete({ where: { id: existingOwner.id } });
+      }
+      await tx.telegramLinkCode.update({
+        where: { id: codeRow.id },
+        data: { usedAt: new Date() },
+      });
+      await tx.telegramMemberLink.upsert({
+        where: { userId: codeRow.userId },
+        create: {
+          userId: codeRow.userId,
+          telegramUserId: tgUserId,
+          telegramChatId: tgChatId,
+          telegramUsernameSnapshot: update.message?.from?.username ?? null,
+        },
+        update: {
+          telegramUserId: tgUserId,
+          telegramChatId: tgChatId,
+          telegramUsernameSnapshot: update.message?.from?.username ?? null,
+          unlinkedAt: null,
+        },
+      });
+    });
+
+    await recordAuditEvent({
+      actorUserId: codeRow.userId,
+      action: "TELEGRAM_MEMBER_LINKED",
+      targetType: "User",
+      targetId: codeRow.userId,
+      result: AuditResult.SUCCESS,
+    });
+
+    const linkedUser = await prisma.user.findUnique({
+      where: { id: codeRow.userId },
+      select: { displayName: true },
+    });
+    const name = escapeTelegramHtml(linkedUser?.displayName ?? "ROBO Member");
+    const welcomeHtml = [
+      `<b>مرحباً ${name} في بوت ROBO الرسمي!</b>`,
+      `تم ربط حسابك بنجاح، وستصلك الآن الإشعارات والتنبيهات الرسمية مباشرة هنا.`,
+      ``,
+      `<b>Welcome ${name} to the official ROBO Bot!</b>`,
+      `Your ROBO account is now linked and ready to receive notifications.`,
+    ].join("\n");
+    await sendTelegramMessage(runtime.botToken, tgChatId, welcomeHtml, runtime.apiBaseUrl).catch(
+      () => {},
+    );
+    return true;
+  }
+
+  if (/^\/start(?:@[a-z0-9_]+)?$/i.test(text) && chatIdNum) {
+    const tgChatId = BigInt(chatIdNum);
+    const introHtml = [
+      `<b>مرحباً بك في بوت ROBO الرسمي!</b>`,
+      `لربط حسابك، افتح <b>إعدادات الحساب</b> في منصة ROBO واضغط على <b>ربط حساب تيليجرام</b>، أو أرسل رمز الربط هنا مباشرة.`,
+      ``,
+      `<b>Welcome to the official ROBO Bot!</b>`,
+      `To link your account, click <b>Connect Telegram</b> in ROBO Account Settings, or paste your <code>ROBO-XXXXXXXX</code> code here.`,
+    ].join("\n");
+    await sendTelegramMessage(runtime.botToken, tgChatId, introHtml, runtime.apiBaseUrl).catch(
+      () => {},
+    );
+    return true;
+  }
+
+  return false;
+}
+
 export async function handleIncomingTelegramWebhook(
   secretHeader: string | null,
   payload: unknown,
@@ -383,125 +648,86 @@ export async function handleIncomingTelegramWebhook(
     return { status: 503, ok: false };
   }
 
-  const env = getServerEnv();
-  const expectedSecret =
-    env.TELEGRAM_WEBHOOK_SECRET?.trim() ||
-    crypto
-      .createHmac("sha256", runtime.botToken)
-      .update("robo-telegram-webhook-v1")
-      .digest("hex")
-      .slice(0, 48);
-
+  const expectedSecret = deriveTelegramWebhookSecret(runtime.botToken);
   if (!secretHeader || !constantTimeTokenEqual(secretHeader, expectedSecret)) {
     return { status: 401, ok: false };
   }
 
-  const prisma = getPrismaClient();
-  const config = await getOrCreateBotConfigRow();
-
-  const update = payload as {
-    update_id?: number;
-    message?: {
-      text?: string;
-      from?: { id?: number; username?: string };
-      chat?: { id?: number; type?: string };
-    };
-  };
-
+  const update = payload as TelegramUpdateItem;
   if (typeof update?.update_id !== "number") {
     return { status: 400, ok: false };
   }
 
-  // Deduplicate incoming update_id strictly
-  const updateIdBigInt = BigInt(update.update_id);
-  const dup = await prisma.telegramProcessedUpdate.findUnique({
-    where: { updateId: updateIdBigInt },
+  await processTelegramUpdateObject(runtime, update);
+  return { status: 200, ok: true };
+}
+
+/**
+ * Checks whether the current user's Telegram account is now linked.
+ * On non-HTTPS local dev (or if no webhook is active), automatically drains
+ * pending `getUpdates` so pressing Start in Telegram works immediately without ngrok.
+ * On HTTPS production, ensures the webhook is synced cleanly.
+ */
+export async function syncPendingTelegramLinkStatus(
+  actor: AuthPrincipal,
+  originOverride?: string | null,
+): Promise<{
+  linked: boolean;
+  telegramUserId: string | null;
+  telegramUsername: string | null;
+  webhookSynced: boolean;
+}> {
+  const prisma = getPrismaClient();
+  const existing = await prisma.telegramMemberLink.findFirst({
+    where: { userId: actor.userId, unlinkedAt: null },
   });
-  if (dup) return { status: 200, ok: true };
-
-  await prisma.$transaction(async (tx) => {
-    await tx.telegramProcessedUpdate.create({
-      data: { updateId: updateIdBigInt, updateType: update.message ? "message" : "other" },
-    });
-    await tx.telegramBotConfig.update({
-      where: { id: config.id },
-      data: { lastWebhookUpdateAt: new Date() },
-    });
-  });
-
-  // Handle single-use member linking code: `/start ROBO-XXXXXXXX` or `/link ROBO-XXXXXXXX`
-  const text = update.message?.text?.trim() ?? "";
-  const match = text.match(/^\/(?:start|link)\s+(ROBO-[A-F0-9]{8})$/i);
-  if (match && update.message?.from?.id && update.message?.chat?.id) {
-    const codeHash = crypto.createHash("sha256").update(match[1]!.toUpperCase()).digest("hex");
-    const codeRow = await prisma.telegramLinkCode.findUnique({ where: { codeHash } });
-
-    if (codeRow && !codeRow.usedAt && codeRow.expiresAt > new Date()) {
-      const tgUserId = BigInt(update.message.from.id);
-      const tgChatId = BigInt(update.message.chat.id);
-
-      await prisma.$transaction(async (tx) => {
-        await tx.telegramLinkCode.update({
-          where: { id: codeRow.id },
-          data: { usedAt: new Date() },
-        });
-        await tx.telegramMemberLink.upsert({
-          where: { userId: codeRow.userId },
-          create: {
-            userId: codeRow.userId,
-            telegramUserId: tgUserId,
-            telegramChatId: tgChatId,
-            telegramUsernameSnapshot: update.message?.from?.username ?? null,
-          },
-          update: {
-            telegramUserId: tgUserId,
-            telegramChatId: tgChatId,
-            telegramUsernameSnapshot: update.message?.from?.username ?? null,
-            unlinkedAt: null,
-          },
-        });
-      });
-
-      await recordAuditEvent({
-        actorUserId: codeRow.userId,
-        action: "TELEGRAM_MEMBER_LINKED",
-        targetType: "User",
-        targetId: codeRow.userId,
-        result: AuditResult.SUCCESS,
-      });
-
-      // Send immediate welcome confirmation message to the user on Telegram
-      const linkedUser = await prisma.user.findUnique({
-        where: { id: codeRow.userId },
-        select: { displayName: true },
-      });
-      const name = escapeTelegramHtml(linkedUser?.displayName ?? "ROBO Member");
-      const welcomeHtml = [
-        `<b>مرحباً ${name} في بوت ROBO الرسمي!</b>`,
-        `تم ربط حسابك بنجاح، وستصلك الآن الإشعارات والتنبيهات الرسمية مباشرة هنا.`,
-        ``,
-        `<b>Welcome ${name} to the official ROBO Bot!</b>`,
-        `Your ROBO account is now linked and ready to receive notifications.`,
-      ].join("\n");
-      await sendTelegramMessage(runtime.botToken, tgChatId, welcomeHtml, runtime.apiBaseUrl).catch(
-        () => {},
-      );
-    }
-  } else if (text === "/start" && update.message?.chat?.id) {
-    const tgChatId = BigInt(update.message.chat.id);
-    const introHtml = [
-      `<b>مرحباً بك في بوت ROBO الرسمي!</b>`,
-      `لربط حسابك، افتح <b>إعدادات الحساب</b> في منصة ROBO واضغط على <b>ربط حساب تيليجرام</b>.`,
-      ``,
-      `<b>Welcome to the official ROBO Bot!</b>`,
-      `To link your account, open <b>Account Settings</b> in ROBO and click <b>Connect Telegram</b>.`,
-    ].join("\n");
-    await sendTelegramMessage(runtime.botToken, tgChatId, introHtml, runtime.apiBaseUrl).catch(
-      () => {},
-    );
+  if (existing) {
+    return {
+      linked: true,
+      telegramUserId: existing.telegramUserId.toString(),
+      telegramUsername: existing.telegramUsernameSnapshot ?? null,
+      webhookSynced: true,
+    };
   }
 
-  return { status: 200, ok: true };
+  const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+  let webhookSynced = false;
+
+  if (runtime) {
+    const syncRes = await ensureTelegramWebhookSynced(originOverride).catch(() => ({
+      synced: false,
+      webhookUrl: null,
+    }));
+    webhookSynced = syncRes.synced;
+
+    // If no HTTPS webhook is active (e.g. localhost development), poll getUpdates directly
+    if (!webhookSynced) {
+      const whInfo = await getTelegramWebhookInfo(runtime.botToken, runtime.apiBaseUrl);
+      if (whInfo.ok && !whInfo.result?.url) {
+        const updatesRes = await getTelegramUpdates(
+          runtime.botToken,
+          undefined,
+          runtime.apiBaseUrl,
+        );
+        if (updatesRes.ok && Array.isArray(updatesRes.result)) {
+          for (const upd of updatesRes.result) {
+            await processTelegramUpdateObject(runtime, upd);
+          }
+        }
+      }
+    }
+  }
+
+  const refreshed = await prisma.telegramMemberLink.findFirst({
+    where: { userId: actor.userId, unlinkedAt: null },
+  });
+
+  return {
+    linked: Boolean(refreshed),
+    telegramUserId: refreshed ? refreshed.telegramUserId.toString() : null,
+    telegramUsername: refreshed?.telegramUsernameSnapshot ?? null,
+    webhookSynced,
+  };
 }
 
 export async function saveMessageTemplate(
@@ -837,7 +1063,29 @@ export async function getMemberTelegramWorkspaceData(actor: AuthPrincipal) {
     prisma.memberNotificationPreference.findMany({ where: { userId: actor.userId } }),
     getSafeTelegramBotConfigSummary(),
   ]);
-  return { link, preferences, botUsername: configSummary.botUsername };
+
+  let botUsername = configSummary.botUsername;
+  if (!botUsername) {
+    const runtime = await getActiveTelegramBotRuntimeConfig({ requireEnabled: false });
+    if (runtime) {
+      const me = await getTelegramBotMe(runtime.botToken, runtime.apiBaseUrl);
+      if (me.ok && me.result?.username) {
+        botUsername = me.result.username;
+        await prisma.telegramBotConfig
+          .update({
+            where: { id: runtime.configId },
+            data: {
+              botTelegramId: BigInt(me.result.id),
+              botUsername: me.result.username,
+              ...(!runtime.botDisplayName ? { botDisplayName: me.result.first_name } : {}),
+            },
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  return { link, preferences, botUsername };
 }
 
 export async function getPublicPublishedAnnouncementsFromDb() {
