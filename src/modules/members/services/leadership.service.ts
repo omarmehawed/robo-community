@@ -446,6 +446,7 @@ export async function endLeadershipAssignment(
 
 export interface PublicSafeLeader {
   id: string;
+  profileKey: string;
   position: "board_head" | "board_vice_head" | "committee_head" | "committee_vice_head";
   displayName: { en: string; ar: string };
   bio?: string;
@@ -477,6 +478,7 @@ const fetchPublicApprovedLeadershipCached = createPublicCachedQuery(
             avatarUrl: true,
             user: {
               select: {
+                username: true,
                 displayName: true,
                 bio: true,
                 avatarFileId: true,
@@ -497,8 +499,11 @@ const fetchPublicApprovedLeadershipCached = createPublicCachedQuery(
         : row.member.avatarUrl || undefined;
       const bio = row.member.user?.bio?.trim() || undefined;
 
+      const profileKey = row.member.user?.username?.trim() || row.id;
+
       return {
         id: row.id,
+        profileKey,
         position: row.roleKey.toLowerCase() as PublicSafeLeader["position"],
         displayName: { en: nameEn, ar: nameAr },
         ...(bio ? { bio } : {}),
@@ -517,4 +522,18 @@ export async function getPublicApprovedLeadershipFromDb(): Promise<PublicSafeLea
   } catch {
     return [];
   }
+}
+
+/**
+ * Resolves a single active public leader by their profileKey (username) or assignment id.
+ * Returns null if the person does not currently hold an active public leadership role.
+ */
+export async function getPublicLeaderProfile(
+  rawProfileKey: string,
+): Promise<PublicSafeLeader | null> {
+  const key = decodeURIComponent(rawProfileKey).trim();
+  if (!key) return null;
+  const lower = key.toLowerCase();
+  const leaders = await getPublicApprovedLeadershipFromDb();
+  return leaders.find((l) => l.profileKey.toLowerCase() === lower || l.id === key) ?? null;
 }

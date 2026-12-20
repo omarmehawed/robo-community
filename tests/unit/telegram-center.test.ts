@@ -6,9 +6,9 @@ import { renderSingleLanguageTemplate } from "@/modules/telegram/services/telegr
 
 const PLACEHOLDER_RE = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
 
-describe("ROBO Telegram Single-Language Template Catalog (39 Seeded Arabic Templates)", () => {
-  it("contains all 39 canonical single-language templates seeded in Arabic (AR)", () => {
-    expect(SYSTEM_TELEGRAM_TEMPLATES).toHaveLength(39);
+describe("ROBO Telegram Single-Language Template Catalog (38 Seeded Arabic Templates)", () => {
+  it("contains all 38 canonical single-language templates seeded in Arabic (AR)", () => {
+    expect(SYSTEM_TELEGRAM_TEMPLATES).toHaveLength(38);
 
     const templateKeys = new Set<string>();
     const eventKeys = new Set<string>();

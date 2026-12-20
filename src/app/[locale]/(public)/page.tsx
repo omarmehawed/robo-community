@@ -87,6 +87,7 @@ export default async function HomePage({ params }: HomePageProps) {
     dbLeadership.length > 0
       ? dbLeadership.map((l) => ({
           id: l.id,
+          profileKey: l.profileKey,
           position: l.position,
           displayName: l.displayName,
           ...(l.bio ? { bio: l.bio } : {}),
@@ -95,6 +96,7 @@ export default async function HomePage({ params }: HomePageProps) {
         }))
       : getPublicLeadership().map((l) => ({
           id: l.id,
+          profileKey: l.id,
           position: l.position,
           displayName: l.displayName,
           ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
@@ -482,6 +484,7 @@ export default async function HomePage({ params }: HomePageProps) {
               positionLabels={copy.leadership.positions}
               committeeNames={committeeNames}
               emptyText={copy.home.leadership.emptyDescription}
+              grouped
             />
           </div>
         </Container>

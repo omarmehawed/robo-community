@@ -61,14 +61,24 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
 
   const copy = getPublicCopy(locale);
   const allDbLeaders = await getPublicApprovedLeadershipFromDb();
-  const dbBoardHeads = allDbLeaders.filter((l) => l.position === "board_head");
-  const dbCommitteeLeaders = allDbLeaders.filter((l) => l.committeeSlug === committee.slug);
+  const boardHead: RoboBoardLeaderItem | null =
+    allDbLeaders
+      .filter((l) => l.position === "board_head")
+      .map((l) => ({
+        id: l.id,
+        profileKey: l.profileKey,
+        position: l.position,
+        displayName: l.displayName,
+        ...(l.bio ? { bio: l.bio } : {}),
+        ...(l.avatarUrl ? { avatarUrl: l.avatarUrl } : {}),
+      }))[0] ?? null;
 
-  const combinedDb = [...dbBoardHeads, ...dbCommitteeLeaders];
-  const leaders: readonly RoboBoardLeaderItem[] =
-    combinedDb.length > 0
-      ? combinedDb.map((l) => ({
+  const dbCommitteeLeaders = allDbLeaders.filter((l) => l.committeeSlug === committee.slug);
+  const committeeLeaders: readonly RoboBoardLeaderItem[] =
+    dbCommitteeLeaders.length > 0
+      ? dbCommitteeLeaders.map((l) => ({
           id: l.id,
+          profileKey: l.profileKey,
           position: l.position,
           displayName: l.displayName,
           ...(l.bio ? { bio: l.bio } : {}),
@@ -77,6 +87,7 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
         }))
       : getCommitteeLeadership(committee.slug).map((l) => ({
           id: l.id,
+          profileKey: l.id,
           position: l.position,
           displayName: l.displayName,
           ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
@@ -209,25 +220,71 @@ export default async function CommitteeDetailPage({ params }: CommitteeDetailPag
       {/* Committee Leadership & Related Activities */}
       <section className="border-border bg-surface-secondary border-t py-14 sm:py-16">
         <Container size="dashboard" className="flex flex-col gap-12">
-          <div>
-            <SectionHeader title={copy.committees.leadershipTitle} />
-            <div className="mt-5">
-              {leaders.length === 0 ? (
-                <EmptyState
-                  icon={<Users className="h-5 w-5" />}
-                  title={copy.committees.leadershipTitle}
-                  description={copy.committees.leadershipEmpty}
-                />
-              ) : (
-                <RoboBoardSection
-                  leaders={leaders}
-                  locale={locale}
-                  positionLabels={copy.leadership.positions}
-                  committeeNames={committeeNames}
-                  emptyText={copy.committees.leadershipEmpty}
-                />
-              )}
-            </div>
+          <div className="flex flex-col gap-6">
+            <SectionHeader
+              title={copy.committees.leadershipTitle}
+              description={
+                locale === "ar"
+                  ? "تعرّف على قيادة اللجنة الحالية وتواصل مع فريق الإشراف."
+                  : "Meet the current Head and Vice Head leading this committee."
+              }
+            />
+
+            {boardHead ? (
+              <Card className="border-brand-accent/35 bg-brand-primary text-text-inverse flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-4">
+                  <div className="border-brand-accent/50 bg-brand-secondary h-14 w-14 shrink-0 overflow-hidden rounded-xl border-2">
+                    {boardHead.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={boardHead.avatarUrl}
+                        alt={boardHead.displayName[locale]}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    ) : (
+                      <div className="text-brand-accent flex h-full w-full items-center justify-center text-base font-bold">
+                        {boardHead.displayName[locale].slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-start">
+                    <p className="text-brand-accent text-xs font-semibold tracking-wide uppercase">
+                      {locale === "ar" ? "إشراف مجلس الإدارة" : "Board Oversight"} ·{" "}
+                      {copy.leadership.positions[boardHead.position]}
+                    </p>
+                    <p className="text-text-inverse mt-0.5 text-base font-bold">
+                      {boardHead.displayName[locale]}
+                    </p>
+                  </div>
+                </div>
+                <Button asChild variant="secondary" size="sm">
+                  <Link
+                    href={`/${locale}/leadership/${encodeURIComponent(boardHead.profileKey)}`}
+                    className="gap-1.5"
+                  >
+                    <span>{locale === "ar" ? "عرض التفاصيل" : "View Details"}</span>
+                    <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </Card>
+            ) : null}
+
+            {committeeLeaders.length === 0 ? (
+              <EmptyState
+                icon={<Users className="h-5 w-5" />}
+                title={copy.committees.leadershipTitle}
+                description={copy.committees.leadershipEmpty}
+              />
+            ) : (
+              <RoboBoardSection
+                leaders={committeeLeaders}
+                locale={locale}
+                positionLabels={copy.leadership.positions}
+                committeeNames={committeeNames}
+                emptyText={copy.committees.leadershipEmpty}
+                columns={2}
+              />
+            )}
           </div>
 
           <div>

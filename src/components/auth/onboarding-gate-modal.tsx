@@ -40,6 +40,7 @@ export function OnboardingGateModal({
   }
 
   const activeStep: 1 | 2 = mustChangePassword ? 1 : 2;
+  const needsBothSteps = mustChangePassword && !telegramLinked;
 
   return (
     <div
@@ -52,48 +53,72 @@ export function OnboardingGateModal({
         {/* Header */}
         <div className="bg-brand-primary text-text-inverse px-6 py-5">
           <div className="flex items-center gap-2.5">
-            <ShieldAlert className="text-brand-accent h-5 w-5 shrink-0" aria-hidden="true" />
+            {activeStep === 1 ? (
+              <KeyRound className="text-brand-accent h-5 w-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ShieldAlert className="text-brand-accent h-5 w-5 shrink-0" aria-hidden="true" />
+            )}
             <h2 id="onboarding-gate-title" className="text-lg font-bold">
-              {isAr ? "إعداد الحساب الإلزامي" : "Mandatory Account Setup"}
+              {needsBothSteps
+                ? isAr
+                  ? "إعداد الحساب الإلزامي"
+                  : "Mandatory Account Setup"
+                : activeStep === 1
+                  ? isAr
+                    ? "تغيير كلمة المرور"
+                    : "Change Password"
+                  : isAr
+                    ? "ربط حساب تيليجرام"
+                    : "Connect Telegram Account"}
             </h2>
           </div>
           <p className="text-text-inverse/80 mt-1 text-sm">
-            {isAr
-              ? `مرحباً ${displayName}، يرجى إكمال الخطوتين التاليتين للمتابعة إلى المنصة.`
-              : `Welcome ${displayName}. Please complete both steps below before accessing the platform.`}
+            {needsBothSteps
+              ? isAr
+                ? `مرحباً ${displayName}، يرجى إكمال الخطوتين التاليتين للمتابعة إلى المنصة.`
+                : `Welcome ${displayName}. Please complete both steps below before accessing the platform.`
+              : activeStep === 1
+                ? isAr
+                  ? `مرحباً ${displayName}، يرجى تعيين كلمة مرور جديدة قبل المتابعة.`
+                  : `Welcome ${displayName}. Please set a new password before continuing.`
+                : isAr
+                  ? `مرحباً ${displayName}، يرجى ربط حساب تيليجرام الخاص بك للمتابعة.`
+                  : `Welcome ${displayName}. Please connect your Telegram account before continuing.`}
           </p>
 
-          {/* Step indicators */}
-          <div className="mt-4 grid grid-cols-2 gap-2 text-xs font-medium">
-            <div
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 ${
-                activeStep === 1
-                  ? "bg-brand-accent/20 text-text-inverse ring-brand-accent ring-1"
-                  : "bg-emerald-500/20 text-emerald-200"
-              }`}
-            >
-              {!mustChangePassword ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-              ) : (
-                <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{isAr ? "1. تغيير كلمة المرور" : "1. Change Password"}</span>
+          {/* Step indicators — only shown when both steps are required */}
+          {needsBothSteps ? (
+            <div className="mt-4 grid grid-cols-2 gap-2 text-xs font-medium">
+              <div
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 ${
+                  activeStep === 1
+                    ? "bg-brand-accent/20 text-text-inverse ring-brand-accent ring-1"
+                    : "bg-emerald-500/20 text-emerald-200"
+                }`}
+              >
+                {!mustChangePassword ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <KeyRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isAr ? "1. تغيير كلمة المرور" : "1. Change Password"}</span>
+              </div>
+              <div
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 ${
+                  activeStep === 2
+                    ? "bg-brand-accent/20 text-text-inverse ring-brand-accent ring-1"
+                    : "text-text-inverse/60 bg-white/10"
+                }`}
+              >
+                {telegramLinked ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isAr ? "2. ربط تيليجرام" : "2. Connect Telegram"}</span>
+              </div>
             </div>
-            <div
-              className={`flex items-center gap-2 rounded-lg px-3 py-2 ${
-                activeStep === 2
-                  ? "bg-brand-accent/20 text-text-inverse ring-brand-accent ring-1"
-                  : "text-text-inverse/60 bg-white/10"
-              }`}
-            >
-              {telegramLinked ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
-              ) : (
-                <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{isAr ? "2. ربط تيليجرام" : "2. Connect Telegram"}</span>
-            </div>
-          </div>
+          ) : null}
         </div>
 
         {/* Body */}
@@ -114,8 +139,8 @@ export function OnboardingGateModal({
                       ? "كلمة المرور الحالية غير صحيحة."
                       : "Current password is incorrect."
                     : isAr
-                      ? "تحقق من كلمة المرور الجديدة وتطابقها (8 أحرف على الأقل مع أحرف وأرقام)."
-                      : "Please check your new password and confirmation (at least 8 characters with letters and numbers)."}
+                      ? "يجب أن تكون كلمة المرور الجديدة 12 حرفاً على الأقل وتحتوي على حرف كبير وصغير ورقم ورمز خاص، وأن تختلف عن الحالية."
+                      : "New password must be at least 12 characters with uppercase, lowercase, number, and symbol, and differ from your current password."}
                 </Alert>
               )}
 
@@ -142,7 +167,7 @@ export function OnboardingGateModal({
                   name="newPassword"
                   type="password"
                   required
-                  minLength={8}
+                  minLength={12}
                   autoComplete="new-password"
                   className="mt-1"
                 />
@@ -157,7 +182,7 @@ export function OnboardingGateModal({
                   name="confirmNewPassword"
                   type="password"
                   required
-                  minLength={8}
+                  minLength={12}
                   autoComplete="new-password"
                   className="mt-1"
                 />
@@ -177,8 +202,8 @@ export function OnboardingGateModal({
             <div className="space-y-4">
               <Alert variant="info">
                 {isAr
-                  ? "الخطوة الأخيرة: قم بربط حساب تيليجرام الخاص بك لتفعيل حسابك واستلام الإشعارات."
-                  : "Final step: Connect your Telegram account to complete onboarding and receive notifications."}
+                  ? "قم بربط حساب تيليجرام الخاص بك لتفعيل حسابك واستلام الإشعارات."
+                  : "Connect your Telegram account to complete setup and receive notifications."}
               </Alert>
 
               <MemberTelegramLinkControls

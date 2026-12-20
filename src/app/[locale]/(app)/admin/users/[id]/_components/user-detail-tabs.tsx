@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  Activity,
-  Check,
-  Copy,
-  KeyRound,
-  Lock,
-  RefreshCw,
-  Shield,
-  ShieldCheck,
-  User as UserIcon,
-} from "lucide-react";
+import { Activity, KeyRound, Lock, Shield, ShieldCheck, User as UserIcon } from "lucide-react";
 import { useActionState, useState } from "react";
 import {
   Alert,
@@ -22,6 +12,14 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
   Input,
   Label,
   Tabs,
@@ -33,9 +31,8 @@ import {
 import { type Locale } from "@/i18n";
 import {
   ACADEMIC_YEAR_OPTIONS,
+  adminResetUserPasswordAction,
   adminRevokeUserSessionAction,
-  adminSetForcePasswordResetAction,
-  adminTriggerPasswordResetAction,
   assignUserFunctionalRoleAction,
   FACULTIES_AND_DEPARTMENTS,
   getDepartmentsForFaculty,
@@ -81,11 +78,7 @@ export function UserDetailTabs({
     INITIAL_STATE,
   );
   const [resetState, resetAction, resetPending] = useActionState(
-    adminTriggerPasswordResetAction,
-    INITIAL_STATE,
-  );
-  const [forceState, forceAction, forcePending] = useActionState(
-    adminSetForcePasswordResetAction,
+    adminResetUserPasswordAction,
     INITIAL_STATE,
   );
   const [sessionState, sessionAction, sessionPending] = useActionState(
@@ -94,21 +87,9 @@ export function UserDetailTabs({
   );
 
   const [selectedRoleKey, setSelectedRoleKey] = useState<string>(profile.functionalRole ?? "");
-  const [copiedReset, setCopiedReset] = useState(false);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const selectedRoleDef = functionalRoles.find((r) => r.key === selectedRoleKey);
-
-  const fullResetUrl =
-    resetState.generatedLinkPath && typeof window !== "undefined"
-      ? `${window.location.origin}${resetState.generatedLinkPath}`
-      : (resetState.generatedLinkPath ?? "");
-
-  async function copyResetUrl(text: string) {
-    if (!text) return;
-    await navigator.clipboard.writeText(text);
-    setCopiedReset(true);
-    setTimeout(() => setCopiedReset(false), 2000);
-  }
 
   return (
     <Tabs defaultValue="profile" className="flex flex-col gap-6">
@@ -705,91 +686,74 @@ export function UserDetailTabs({
 
       {/* TAB 3: SECURITY */}
       <TabsContent value="security" className="flex flex-col gap-6">
-        {/* Password Recovery & Force Reset */}
+        {/* Password Reset & Security Status */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
-              {isAr ? "استعادة كلمة المرور وسياسة الأمان" : "Password Recovery & Security Policy"}
+              {isAr ? "إعادة تعيين كلمة المرور والأمان" : "Password Reset & Security"}
             </CardTitle>
             <CardDescription>
               {isAr
-                ? "توليد رابط استعادة لمرة واحدة صالح لمدة 30 دقيقة (بدون إرسال بريد إلكتروني)."
-                : "Generate a single-use 30-minute recovery link to deliver securely (no automatic email service)."}
+                ? "إعادة تعيين كلمة مرور الحساب إلى 123456789 وإنهاء الجلسات النشطة. سيُطلب من المستخدم تغيير كلمة المرور عند تسجيل الدخول القادم."
+                : "Reset this account's password to 123456789 and sign out active sessions. The user will be prompted to set a new password on their next login."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {resetState.status !== "idle" && resetState.message ? (
               <Alert variant={resetState.status === "success" ? "success" : "danger"}>
-                <div className="flex flex-col gap-2">
-                  <p>{resetState.message}</p>
-                  {fullResetUrl ? (
-                    <div className="flex items-center gap-2">
-                      <Input readOnly value={fullResetUrl} className="font-mono text-xs" />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => copyResetUrl(fullResetUrl)}
-                      >
-                        {copiedReset ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </Alert>
-            ) : null}
-
-            {forceState.status !== "idle" && forceState.message ? (
-              <Alert variant={forceState.status === "success" ? "success" : "danger"}>
-                {forceState.message}
+                {resetState.message}
               </Alert>
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2">
-              <form action={resetAction}>
-                <input type="hidden" name="locale" value={locale} />
-                <input type="hidden" name="userId" value={profile.id} />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="outline"
-                  disabled={resetPending || profile.status !== "ACTIVE"}
-                >
-                  <KeyRound className="me-1.5 h-4 w-4" aria-hidden="true" />
-                  {isAr ? "توليد رابط استعادة كلمة المرور" : "Generate Recovery Link"}
-                </Button>
-              </form>
-
-              <form action={forceAction}>
-                <input type="hidden" name="locale" value={locale} />
-                <input type="hidden" name="userId" value={profile.id} />
-                <input
-                  type="hidden"
-                  name="mustChangePassword"
-                  value={security.mustChangePassword ? "false" : "true"}
-                />
-                <Button type="submit" size="sm" variant="outline" disabled={forcePending}>
-                  <RefreshCw className="me-1.5 h-4 w-4" aria-hidden="true" />
-                  {security.mustChangePassword
-                    ? isAr
-                      ? "إلغاء إجبار تغيير كلمة المرور"
-                      : "Clear Force Password Reset"
-                    : isAr
-                      ? "إجبار تغيير كلمة المرور"
-                      : "Force Password Reset"}
-                </Button>
-              </form>
+              <Dialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={resetPending || (isTargetSuperAdmin && !isActorSuperAdmin)}
+                  >
+                    <KeyRound className="me-1.5 h-4 w-4" aria-hidden="true" />
+                    {isAr ? "إعادة تعيين كلمة المرور" : "Reset Password"}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>
+                      {isAr ? "تأكيد إعادة تعيين كلمة المرور" : "Confirm Password Reset"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      {isAr
+                        ? `سيتم تعيين كلمة مرور "${profile.displayName}" إلى 123456789 وإنهاء جميع الجلسات النشطة فوراً. عند تسجيل الدخول القادم سيُطلب منه تغيير كلمة المرور قبل استخدام النظام.`
+                        : `This will set ${profile.displayName}'s password to 123456789 and revoke all active sessions immediately. On their next login, they will be required to change their password before accessing the system.`}
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter className="gap-2">
+                    <DialogClose asChild>
+                      <Button type="button" variant="outline" size="sm">
+                        {isAr ? "إلغاء" : "Cancel"}
+                      </Button>
+                    </DialogClose>
+                    <form
+                      action={(fd) => {
+                        setResetDialogOpen(false);
+                        resetAction(fd);
+                      }}
+                    >
+                      <input type="hidden" name="locale" value={locale} />
+                      <input type="hidden" name="userId" value={profile.id} />
+                      <Button type="submit" size="sm" variant="destructive" disabled={resetPending}>
+                        <KeyRound className="me-1.5 h-4 w-4" aria-hidden="true" />
+                        {isAr ? "تأكيد إعادة التعيين" : "Reset to 123456789"}
+                      </Button>
+                    </form>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             </div>
 
             <div className="border-border-subtle bg-bg-subtle grid gap-2 rounded-md border p-3 text-xs">
-              <div className="flex justify-between">
-                <span className="text-text-secondary">
-                  {isAr ? "إجبار التغيير عند الدخول:" : "Force Password Reset:"}
-                </span>
-                <Badge variant={security.mustChangePassword ? "warning" : "neutral"}>
-                  {security.mustChangePassword ? "REQUIRED" : "OFF"}
-                </Badge>
-              </div>
               <div className="flex justify-between">
                 <span className="text-text-secondary">
                   {isAr ? "محاولات الدخول الفاشلة:" : "Failed Login Attempts:"}

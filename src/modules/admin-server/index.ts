@@ -25,10 +25,10 @@ export {
   type UserAuthorizationDetail,
 } from "../admin/services/admin-rbac.service";
 export {
+  ADMIN_DEFAULT_RESET_PASSWORD,
+  adminResetUserPassword,
   adminRevokeAllUserSessions,
   adminRevokeUserSession,
-  adminSetForcePasswordReset,
-  adminTriggerPasswordReset,
   assignUserFunctionalRole,
   bulkImportUsersFromRows,
   bulkUserAction,

@@ -219,26 +219,10 @@ export const SYSTEM_TELEGRAM_TEMPLATES: readonly SystemTelegramTemplateSeed[] = 
     eventKey: "security.admin_password_reset",
     category: "SECURITY",
     language: "AR",
-    title: "إجراء استعادة كلمة المرور",
-    body: `مرحبًا {{user_name}}، قام المسؤول {{admin_name}} ببدء إجراء استعادة كلمة المرور لحسابك في ROBO.
+    title: "تمت إعادة تعيين كلمة المرور",
+    body: `مرحبًا {{user_name}}، قام المسؤول {{admin_name}} بإعادة تعيين كلمة المرور لحسابك في ROBO.
 
-الوقت: {{timestamp}}
-
-اتبع رابط الاستعادة الآمن المرسل إليك لإكمال الإجراء.`,
-    supportedVariables: ["user_name", "admin_name", "timestamp"],
-    triggerModule: "admin",
-    defaultEnabled: true,
-    isTriggerActive: true,
-  },
-  {
-    templateKey: "SECURITY_FORCE_PASSWORD_RESET",
-    eventKey: "security.force_password_reset.enabled",
-    category: "SECURITY",
-    language: "AR",
-    title: "مطلوب تحديث كلمة المرور",
-    body: `مرحبًا {{user_name}}، تم تفعيل شرط تحديث كلمة المرور لحسابك في ROBO بواسطة المسؤول {{admin_name}}.
-
-سيُطلب منك تغيير كلمة المرور عند تسجيل الدخول القادم.
+سيُطلب منك اختيار كلمة مرور جديدة عند تسجيل الدخول القادم.
 
 الوقت: {{timestamp}}`,
     supportedVariables: ["user_name", "admin_name", "timestamp"],

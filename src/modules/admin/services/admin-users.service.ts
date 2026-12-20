@@ -6,7 +6,6 @@ import {
   type FunctionalRoleKey,
   MembershipStatus,
   NotificationCategory,
-  PasswordResetRequestStatus,
   type Prisma,
   SystemRole,
 } from "@/generated/prisma/client";
@@ -18,13 +17,7 @@ import { getPrismaClient } from "@/lib/prisma";
 import { parseUserAgentSummary, type ParsedUserAgent } from "@/lib/user-agent";
 import { recordAuditEvent } from "@/modules/audit";
 import { emailSchema, strongPasswordSchema, usernameSchema } from "@/modules/auth";
-import {
-  generateOpaqueToken,
-  hashOpaqueToken,
-  hashPassword,
-  revokeAllUserSessions,
-  revokeSessionById,
-} from "@/modules/auth-server";
+import { hashPassword, revokeAllUserSessions, revokeSessionById } from "@/modules/auth-server";
 import {
   assertPermission,
   isSuperAdmin,
@@ -44,7 +37,7 @@ import {
 } from "./admin-rbac.service";
 
 const ALLOWED_PAGE_SIZES = new Set([15, 25, 50, 100]);
-const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+export const ADMIN_DEFAULT_RESET_PASSWORD = "123456789";
 
 export type UserDirectorySortBy =
   "createdAt" | "lastLoginAt" | "displayName" | "username" | "status";
@@ -207,7 +200,6 @@ export interface UserAdminDetailTabs {
     requiresCommittee: boolean;
   }>;
   security: {
-    mustChangePassword: boolean;
     passwordChangedAt: Date | null;
     failedLoginAttempts: number;
     lockedUntil: Date | null;
@@ -1147,7 +1139,6 @@ export async function getUserAdminDetailTabs(
       requiresCommittee: r.requiresCommittee,
     })),
     security: {
-      mustChangePassword: user.mustChangePassword,
       passwordChangedAt: user.passwordChangedAt,
       failedLoginAttempts: user.failedLoginAttempts,
       lockedUntil: user.lockedUntil,
@@ -1171,134 +1162,84 @@ export async function getUserAdminDetailTabs(
   };
 }
 
-export async function adminTriggerPasswordReset(
+export async function adminResetUserPassword(
   actor: AuthPrincipal,
   userId: string,
   meta: RequestMeta,
-): Promise<{ resetToken: string; expiresAt: Date }> {
+): Promise<{ resetAt: Date }> {
   assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
 
   const prisma = getPrismaClient();
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, status: true, systemRole: true },
+    select: { id: true, displayName: true, status: true, systemRole: true },
   });
   if (!user) {
     throw new NotFoundError("User not found.");
   }
   if (user.systemRole === SystemRole.SUPER_ADMIN && !isSuperAdmin(actor)) {
-    throw new AuthorizationError("Only Super Admin can issue a recovery link for a Super Admin.");
-  }
-  if (user.status !== AccountStatus.ACTIVE) {
-    throw new ConflictError("Recovery links can only be generated for ACTIVE accounts.");
+    throw new AuthorizationError("Only Super Admin can reset the password of a Super Admin.");
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TOKEN_TTL_MS);
-  const rawToken = generateOpaqueToken(32);
+  const resetHash = await hashPassword(ADMIN_DEFAULT_RESET_PASSWORD);
 
   await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: resetHash,
+        mustChangePassword: true,
+        passwordChangedAt: now,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+
+    await tx.session.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+
     await tx.passwordResetToken.updateMany({
       where: { userId: user.id, usedAt: null, revokedAt: null },
       data: { revokedAt: now },
     });
-
-    const request = await tx.passwordResetRequest.create({
-      data: {
-        userId: user.id,
-        status: PasswordResetRequestStatus.APPROVED,
-        approvedById: actor.userId,
-        resolvedAt: now,
-        requestIp: meta.ipAddress ?? null,
-      },
-      select: { id: true },
-    });
-
-    await tx.passwordResetToken.create({
-      data: {
-        requestId: request.id,
-        userId: user.id,
-        tokenHash: hashOpaqueToken(rawToken),
-        expiresAt,
-      },
-    });
   });
 
   await recordAuditEvent({
     actorUserId: actor.userId,
-    action: "ADMIN_PASSWORD_RESET_LINK_ISSUED",
+    action: "ADMIN_USER_PASSWORD_RESET",
     targetType: "User",
     targetId: user.id,
     result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
-    metadata: { expiresAt: expiresAt.toISOString() },
+    metadata: {
+      mustChangePassword: true,
+      sessionsRevoked: true,
+    },
   });
 
-  return { resetToken: rawToken, expiresAt };
-}
-
-export async function adminSetForcePasswordReset(
-  actor: AuthPrincipal,
-  userId: string,
-  mustChangePassword: boolean,
-  meta: RequestMeta,
-): Promise<{ mustChangePassword: boolean }> {
-  assertPermission(actor, PERMISSIONS.SYSTEM_USERS_MANAGE);
-
-  const prisma = getPrismaClient();
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { id: true, systemRole: true },
-  });
-  if (!user) {
-    throw new NotFoundError("User not found.");
-  }
-  if (user.systemRole === SystemRole.SUPER_ADMIN && !isSuperAdmin(actor)) {
-    throw new AuthorizationError("Only Super Admin can update security flags for a Super Admin.");
-  }
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { mustChangePassword },
-  });
-
-  await recordAuditEvent({
+  await dispatchSystemTelegramEvent({
+    templateKey: "SECURITY_ADMIN_PASSWORD_RESET",
+    eventKey: "security.admin_password_reset",
+    category: "SECURITY",
+    notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
+    recipientUserIds: [user.id],
+    affectedUserId: user.id,
     actorUserId: actor.userId,
-    action: "ADMIN_USER_FORCE_PASSWORD_RESET_UPDATED",
-    targetType: "User",
-    targetId: user.id,
-    result: AuditResult.SUCCESS,
     ipAddress: meta.ipAddress ?? null,
     userAgent: meta.userAgent ?? null,
-    metadata: { mustChangePassword },
+    recordSecurityEvent: true,
+    variables: {
+      user_name: user.displayName,
+      admin_name: actor.displayName,
+      timestamp: now.toISOString(),
+    },
   });
 
-  if (mustChangePassword) {
-    const targetUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { displayName: true },
-    });
-    await dispatchSystemTelegramEvent({
-      templateKey: "SECURITY_FORCE_PASSWORD_RESET",
-      eventKey: "security.force_password_reset.enabled",
-      category: "SECURITY",
-      notificationCategory: NotificationCategory.ACCOUNT_SECURITY,
-      recipientUserIds: [user.id],
-      affectedUserId: user.id,
-      actorUserId: actor.userId,
-      ipAddress: meta.ipAddress ?? null,
-      userAgent: meta.userAgent ?? null,
-      recordSecurityEvent: true,
-      variables: {
-        user_name: targetUser?.displayName ?? "User",
-        admin_name: actor.displayName,
-        timestamp: new Date().toISOString(),
-      },
-    });
-  }
-
-  return { mustChangePassword };
+  return { resetAt: now };
 }
 
 export async function adminRevokeUserSession(

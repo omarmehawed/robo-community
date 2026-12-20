@@ -7,9 +7,8 @@ export {
   type AdminActionState,
 } from "./actions/admin.actions";
 export {
+  adminResetUserPasswordAction,
   adminRevokeUserSessionAction,
-  adminSetForcePasswordResetAction,
-  adminTriggerPasswordResetAction,
   assignUserFunctionalRoleAction,
   bulkUserActionAction,
   createAdminUserAction,

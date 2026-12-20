@@ -9,6 +9,7 @@ export {
   endLeadershipAssignment,
   getLeadershipOverview,
   getPublicApprovedLeadershipFromDb,
+  getPublicLeaderProfile,
   type PublicSafeLeader,
 } from "../members/services/leadership.service";
 export {

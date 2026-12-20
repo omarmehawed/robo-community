@@ -9,10 +9,9 @@ import { getCurrentAuthContext } from "@/modules/auth-server";
 import { type FunctionalRoleValue, type SystemRoleValue } from "@/modules/rbac";
 import { updateFunctionalRoleMetadata } from "../services/admin-rbac.service";
 import {
+  adminResetUserPassword,
   adminRevokeAllUserSessions,
   adminRevokeUserSession,
-  adminSetForcePasswordReset,
-  adminTriggerPasswordReset,
   assignUserFunctionalRole,
   bulkUserAction,
   createAdminUser,
@@ -37,8 +36,6 @@ function normalizeLocale(raw: FormDataEntryValue | null): Locale {
 export interface AdminUserActionState {
   status: "idle" | "success" | "error";
   message?: string;
-  generatedLinkPath?: string;
-  expiresAtIso?: string;
   createdUserId?: string;
   bulkSummary?: {
     succeededCount: number;
@@ -245,7 +242,7 @@ export async function assignUserFunctionalRoleAction(
   }
 }
 
-export async function adminTriggerPasswordResetAction(
+export async function adminResetUserPasswordAction(
   _prev: AdminUserActionState,
   formData: FormData,
 ): Promise<AdminUserActionState> {
@@ -255,47 +252,20 @@ export async function adminTriggerPasswordResetAction(
 
   try {
     const userId = String(formData.get("userId") ?? "");
-    const result = await adminTriggerPasswordReset(authCtx, userId, await getMeta());
+    await adminResetUserPassword(authCtx, userId, await getMeta());
     revalidatePath(`/${locale}/admin/users/${userId}`);
     revalidatePath(`/${locale}/admin/audit-logs`);
     return {
       status: "success",
-      message: "Single-use password recovery link generated (valid for 30 minutes).",
-      generatedLinkPath: `/${locale}/reset-password?token=${encodeURIComponent(result.resetToken)}`,
-      expiresAtIso: result.expiresAt.toISOString(),
+      message:
+        locale === "ar"
+          ? "تمت إعادة تعيين كلمة المرور إلى 123456789 وإنهاء الجلسات النشطة. سيُطلب من المستخدم تغييرها عند تسجيل الدخول القادم."
+          : "Password has been reset to 123456789 and active sessions were revoked. The user will be prompted to change it on next login.",
     };
   } catch (error) {
     return {
       status: "error",
-      message: error instanceof AppError ? error.message : "Failed to generate recovery link.",
-    };
-  }
-}
-
-export async function adminSetForcePasswordResetAction(
-  _prev: AdminUserActionState,
-  formData: FormData,
-): Promise<AdminUserActionState> {
-  const locale = normalizeLocale(formData.get("locale"));
-  const authCtx = await getCurrentAuthContext();
-  if (!authCtx) redirect(`/${locale}/login`);
-
-  try {
-    const userId = String(formData.get("userId") ?? "");
-    const mustChangePassword = formData.get("mustChangePassword") === "true";
-    await adminSetForcePasswordReset(authCtx, userId, mustChangePassword, await getMeta());
-    revalidatePath(`/${locale}/admin/users/${userId}`);
-    revalidatePath(`/${locale}/admin/audit-logs`);
-    return {
-      status: "success",
-      message: mustChangePassword
-        ? "User will be required to change password on next access."
-        : "Forced password reset requirement cleared.",
-    };
-  } catch (error) {
-    return {
-      status: "error",
-      message: error instanceof AppError ? error.message : "Failed to update security flag.",
+      message: error instanceof AppError ? error.message : "Failed to reset password.",
     };
   }
 }

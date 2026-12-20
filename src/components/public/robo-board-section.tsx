@@ -1,12 +1,12 @@
-"use client";
-
-import { Award, UserRound, X } from "lucide-react";
-import { useState } from "react";
-import { Avatar, Badge, Button, Card } from "@/components/ui";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { Badge, Button, Card } from "@/components/ui";
 import { type Locale } from "@/i18n";
+import { cn } from "@/lib/utilities";
 
 export interface RoboBoardLeaderItem {
   id: string;
+  profileKey: string;
   position: "board_head" | "board_vice_head" | "committee_head" | "committee_vice_head";
   displayName: { en: string; ar: string };
   bio?: string;
@@ -20,6 +20,127 @@ interface RoboBoardSectionProps {
   positionLabels: Record<RoboBoardLeaderItem["position"], string>;
   committeeNames: Record<string, string>;
   emptyText?: string;
+  grouped?: boolean;
+  columns?: 2 | 3;
+}
+
+function getInitials(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0] ?? "")
+      .join("")
+      .toUpperCase() || "RB"
+  );
+}
+
+function getSummary(
+  leader: RoboBoardLeaderItem,
+  locale: Locale,
+  positionLabel: string,
+  committeeName?: string,
+): string {
+  const trimmedBio = leader.bio?.trim();
+  if (trimmedBio) {
+    return trimmedBio;
+  }
+  if (locale === "ar") {
+    return committeeName
+      ? `${positionLabel} في لجنة ${committeeName} بمجتمع ROBO.`
+      : `${positionLabel} في مجلس إدارة مجتمع ROBO.`;
+  }
+  return committeeName
+    ? `${positionLabel} for the ${committeeName} committee at ROBO.`
+    : `${positionLabel} on the ROBO Executive Board.`;
+}
+
+function LeaderProfileCard({
+  leader,
+  locale,
+  positionLabel,
+  committeeName,
+}: {
+  leader: RoboBoardLeaderItem;
+  locale: Locale;
+  positionLabel: string;
+  committeeName?: string | undefined;
+}) {
+  const isAr = locale === "ar";
+  const name = leader.displayName[locale];
+  const initials = getInitials(name);
+  const isBoard = leader.position === "board_head" || leader.position === "board_vice_head";
+  const summary = getSummary(leader, locale, positionLabel, committeeName);
+  const profileHref = `/${locale}/leadership/${encodeURIComponent(leader.profileKey)}`;
+
+  return (
+    <Card className="border-border hover:border-brand-accent/60 group flex h-full flex-col overflow-hidden bg-white transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg">
+      {/* Photo / Visual Header */}
+      <Link
+        href={profileHref}
+        className="bg-brand-primary relative block aspect-[4/3] w-full overflow-hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+      >
+        {leader.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={leader.avatarUrl}
+            alt={name}
+            className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div className="bg-brand-primary bg-robo-grid-dark relative flex h-full w-full items-center justify-center">
+            <div className="bg-brand-accent/15 border-brand-accent/40 text-brand-accent flex h-24 w-24 items-center justify-center rounded-full border-2 text-2xl font-bold tracking-wider shadow-inner transition-transform duration-300 group-hover:scale-105">
+              {initials}
+            </div>
+          </div>
+        )}
+
+        {/* Top accent strip */}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-x-0 top-0 h-1",
+            isBoard ? "bg-brand-accent" : "bg-brand-secondary",
+          )}
+        />
+
+        {/* Position badge overlay */}
+        <div className="absolute start-3 bottom-3 flex flex-wrap items-center gap-1.5">
+          <Badge variant={isBoard ? "primary" : "accent"} className="shadow-sm">
+            {positionLabel}
+          </Badge>
+        </div>
+      </Link>
+
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col gap-3 p-5 text-start">
+        <div className="space-y-1">
+          <h3 className="text-brand-primary group-hover:text-brand-secondary truncate text-lg font-bold transition-colors">
+            <Link href={profileHref} className="hover:underline">
+              {name}
+            </Link>
+          </h3>
+          {committeeName ? (
+            <p className="text-accent-text text-xs font-semibold tracking-wide">{committeeName}</p>
+          ) : null}
+        </div>
+
+        <p className="text-text-secondary line-clamp-2 flex-1 text-sm leading-relaxed">{summary}</p>
+
+        <div className="border-border/70 mt-1 border-t pt-3">
+          <Button asChild variant="outline" size="sm" className="w-full justify-between">
+            <Link href={profileHref}>
+              <span>{isAr ? "عرض التفاصيل" : "View Details"}</span>
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
 }
 
 export function RoboBoardSection({
@@ -28,9 +149,10 @@ export function RoboBoardSection({
   positionLabels,
   committeeNames,
   emptyText,
+  grouped = false,
+  columns = 3,
 }: RoboBoardSectionProps) {
   const isAr = locale === "ar";
-  const [selected, setSelected] = useState<RoboBoardLeaderItem | null>(null);
 
   if (leaders.length === 0) {
     return (
@@ -43,142 +165,72 @@ export function RoboBoardSection({
     );
   }
 
-  return (
-    <>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {leaders.map((leader) => {
-          const name = leader.displayName[locale];
-          const initials = name
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((p) => p[0] ?? "")
-            .join("")
-            .toUpperCase();
-          const committeeName = leader.committeeSlug
-            ? committeeNames[leader.committeeSlug]
-            : undefined;
-          const isBoard = leader.position === "board_head" || leader.position === "board_vice_head";
+  const gridClass =
+    columns === 2 ? "grid gap-6 sm:grid-cols-2" : "grid gap-6 sm:grid-cols-2 lg:grid-cols-3";
 
-          return (
-            <button
-              key={leader.id}
-              type="button"
-              onClick={() => setSelected(leader)}
-              className="group text-start focus:outline-none"
-            >
-              <Card className="border-border group-hover:border-brand-accent/60 group-focus-visible:ring-brand-accent flex h-full flex-col gap-4 p-5 transition-all group-hover:-translate-y-0.5 group-hover:shadow-md group-focus-visible:ring-2">
-                <div className="flex items-start gap-4">
-                  <Avatar
-                    size="lg"
-                    alt={name}
-                    fallback={initials || "RB"}
-                    {...(leader.avatarUrl ? { src: leader.avatarUrl } : {})}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-brand-primary group-hover:text-brand-secondary truncate text-base font-bold">
-                      {name}
-                    </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <Badge variant={isBoard ? "primary" : "accent"}>
-                        {positionLabels[leader.position]}
-                      </Badge>
-                      {committeeName && <Badge variant="neutral">{committeeName}</Badge>}
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-text-secondary line-clamp-3 flex-1 text-sm leading-relaxed">
-                  {leader.bio
-                    ? leader.bio
-                    : isAr
-                      ? "انقر لعرض الملف الشخصي الكامل والتفاصيل."
-                      : "Click to view full profile and leadership details."}
-                </p>
-
-                <div className="border-border/60 text-accent-text flex items-center justify-between border-t pt-3 text-xs font-semibold">
-                  <span>{isAr ? "عرض الملف الشخصي" : "View Profile"}</span>
-                  <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
-                </div>
-              </Card>
-            </button>
-          );
-        })}
+  if (!grouped) {
+    return (
+      <div className={gridClass}>
+        {leaders.map((leader) => (
+          <LeaderProfileCard
+            key={leader.id}
+            leader={leader}
+            locale={locale}
+            positionLabel={positionLabels[leader.position]}
+            committeeName={leader.committeeSlug ? committeeNames[leader.committeeSlug] : undefined}
+          />
+        ))}
       </div>
+    );
+  }
 
-      {selected && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="leader-modal-title"
-          className="bg-brand-primary/70 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            className="bg-bg-surface border-border w-full max-w-lg overflow-hidden rounded-2xl border shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-brand-primary text-text-inverse relative px-6 py-6">
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label={isAr ? "إغلاق" : "Close"}
-                className="text-text-inverse/75 hover:text-text-inverse absolute end-4 top-4 rounded-lg p-1.5 transition-colors hover:bg-white/10"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
+  const boardLeaders = leaders.filter(
+    (l) => l.position === "board_head" || l.position === "board_vice_head",
+  );
+  const committeeHeads = leaders.filter((l) => l.position === "committee_head");
+  const committeeViceHeads = leaders.filter((l) => l.position === "committee_vice_head");
 
-              <div className="flex items-center gap-4">
-                <Avatar
-                  size="lg"
-                  alt={selected.displayName[locale]}
-                  fallback={
-                    selected.displayName[locale]
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((p) => p[0] ?? "")
-                      .join("")
-                      .toUpperCase() || "RB"
-                  }
-                  {...(selected.avatarUrl ? { src: selected.avatarUrl } : {})}
-                />
-                <div className="min-w-0">
-                  <h3 id="leader-modal-title" className="text-xl font-bold">
-                    {selected.displayName[locale]}
-                  </h3>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <Badge variant="accent">{positionLabels[selected.position]}</Badge>
-                    {selected.committeeSlug && committeeNames[selected.committeeSlug] && (
-                      <Badge variant="neutral">{committeeNames[selected.committeeSlug]}</Badge>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+  const groups: Array<{ key: string; title: string; items: readonly RoboBoardLeaderItem[] }> = [
+    {
+      key: "board",
+      title: isAr ? "مجلس الإدارة" : "Executive Board",
+      items: boardLeaders,
+    },
+    {
+      key: "heads",
+      title: isAr ? "رؤساء اللجان" : "Committee Heads",
+      items: committeeHeads,
+    },
+    {
+      key: "vice-heads",
+      title: isAr ? "نواب رؤساء اللجان" : "Committee Vice Heads",
+      items: committeeViceHeads,
+    },
+  ].filter((g) => g.items.length > 0);
 
-            <div className="space-y-4 p-6">
-              <div>
-                <h4 className="text-brand-primary mb-2 flex items-center gap-2 text-sm font-semibold">
-                  <Award className="text-brand-accent h-4 w-4" aria-hidden="true" />
-                  {isAr ? "النبذة والخبرة" : "Bio & Background"}
-                </h4>
-                <p className="text-text-secondary text-sm leading-relaxed whitespace-pre-line">
-                  {selected.bio
-                    ? selected.bio
-                    : isAr
-                      ? "لم يقم هذا القائد بإضافة نبذة تعريفية في ملفه الشخصي بعد."
-                      : "This leader has not added a personal bio to their profile yet."}
-                </p>
-              </div>
-
-              <div className="flex justify-end pt-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setSelected(null)}>
-                  {isAr ? "إغلاق" : "Close"}
-                </Button>
-              </div>
-            </div>
+  return (
+    <div className="flex flex-col gap-10">
+      {groups.map((group) => (
+        <div key={group.key} className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="bg-brand-accent h-5 w-1 rounded-full" />
+            <h3 className="type-h4 text-brand-primary">{group.title}</h3>
+          </div>
+          <div className={group.key === "board" ? "grid gap-6 sm:grid-cols-2" : gridClass}>
+            {group.items.map((leader) => (
+              <LeaderProfileCard
+                key={leader.id}
+                leader={leader}
+                locale={locale}
+                positionLabel={positionLabels[leader.position]}
+                committeeName={
+                  leader.committeeSlug ? committeeNames[leader.committeeSlug] : undefined
+                }
+              />
+            ))}
           </div>
         </div>
-      )}
-    </>
+      ))}
+    </div>
   );
 }

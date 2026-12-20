@@ -91,6 +91,10 @@ export const changePasswordSchema = z
   .refine((data) => data.currentPassword !== data.newPassword, {
     path: ["newPassword"],
     message: "New password must be different from your current password.",
+  })
+  .refine((data) => data.newPassword !== "123456789", {
+    path: ["newPassword"],
+    message: "New password cannot be the default reset password.",
   });
 
 export type LoginInput = z.infer<typeof loginSchema>;

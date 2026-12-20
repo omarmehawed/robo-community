@@ -40,6 +40,7 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
     dbLeaders.length > 0
       ? dbLeaders.map((l) => ({
           id: l.id,
+          profileKey: l.profileKey,
           position: l.position,
           displayName: l.displayName,
           ...(l.bio ? { bio: l.bio } : {}),
@@ -48,6 +49,7 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
         }))
       : getPublicLeadership().map((l) => ({
           id: l.id,
+          profileKey: l.id,
           position: l.position,
           displayName: l.displayName,
           ...(l.committeeSlug ? { committeeSlug: l.committeeSlug } : {}),
@@ -102,6 +104,7 @@ export default async function LeadershipPage({ params }: LeadershipPageProps) {
                       locale={locale}
                       positionLabels={copy.leadership.positions}
                       committeeNames={committeeNames}
+                      columns={2}
                     />
                   </div>
                 </section>
